@@ -26,6 +26,30 @@ are no Liquid-only layouts left, which is why `snippets/sje-widget.liquid` is go
 - Each snippet has **one responsibility**. Keep files small and composable.
 - The **six blocks** in [blocks/](extensions/shoppable-videos/blocks/) are entry points
   only: resolve the widget from the metafield, draw the heading, hold the `{% schema %}`.
+  The widget is a **shop** metafield in the app-reserved namespace —
+  `shop.metafields['$app:shoppable_videos']['widget_<id>'].value` — and `sje-mount`'s
+  per-media fallback reads `media_<id>` from the same place. ⚠️ Each read is followed by an
+  `if … == blank` retry against `app.metafields.shoppable_videos[...]`, the app-installation
+  namespace the library lived in before it moved to the shop. The admin panel moves a shop's
+  library the first time it is opened after the deploy (`migrateLibraryToShop.ts`), so
+  without the retry every storefront widget vanishes between the extension going live and
+  that first open. It is a one-release bridge: drop the eight retry lines once every
+  install has migrated. This paragraph is the only place that reasoning lives — the
+  `.liquid` files carry no comments (see below).
+- ⚠️ **`SJE_ProductVideos` resolves its widget in three steps, and the page wins over the
+  setting.** A Product videos widget can be set in the app to show on specific PRODUCTS or
+  on every product in specific COLLECTIONS. The app keeps one shop metafield,
+  `product_widgets` in the same namespace, with two maps — `products` (numeric product id →
+  widget id) and `collections` (numeric collection id → widget id) — rebuilt by the admin
+  after every widget save, and by the plan reconcile; only live widgets are in it. The block
+  reads `products[product.id]` first, then walks `product.collections` against
+  `collections` (first hit wins, so a product named directly beats a collection it is in),
+  and only then falls back to `block.settings.widget_id`. The resolved id (`sje_id`) is what
+  every notice and the `sje-mount` call use, never the setting directly. Ids are appended
+  to `''` before the lookup because JSON keys are strings and a Liquid hash does not match
+  an integer against one. On a page with no `product`, both lookups are blank and the
+  setting applies. The collection walk is skipped entirely when the map is empty, so a shop
+  that never targets a collection pays nothing for it.
   Three snippets carry what they share: **`sje-mount`** (the mount point, the widget data and
   the lazy loader), **`sje-heading`** and **`sje-notice`**. The last two exist because the
   markup was identical in five and seven blocks respectively, and because of the byte cap
@@ -49,6 +73,41 @@ are no Liquid-only layouts left, which is why `snippets/sje-widget.liquid` is go
     more. Do not switch it back. The "only one" guarantee is bought back at runtime by
     `usePageBubble` in `Bubble.tsx`: the first bubble to mount claims the page through
     `SJE.bubbleClaimed` and the rest render nothing.
+- ⚠️ **The "Powered by Glimz" watermark is decided in `sje-mount`, once, and needs TWO
+  yeses to go away.** `sje_wm` starts `true` and turns `false` only when the plan metafield's
+  `removeWatermark` is `true` (written by the app's server from the plan's
+  `removeWatermark` scope) AND the shop metafield
+  `$app:shoppable_videos.branding.value.hideWatermark` is `true` (the merchant's switch in
+  Settings). The preference alone does nothing, so a free shop cannot hide it by writing
+  that metafield, and a downgrade brings it back without touching the preference. It
+  reaches the bundles as `SJE.plan.watermark`; `lib/watermark.ts` treats anything but
+  `false` as shown. `mount.tsx` appends the label as the last child of `.sje-widget`
+  (a pinned corner pill for the banner, a line below for the rest); `Lightbox` draws it
+  top-left of the stage. The floating bubble has no wrapper, so its watermark is the
+  Lightbox one only.
+- ⚠️ **Shop-wide storefront settings come from ONE shop metafield,
+  `$app:shoppable_videos.storefront`** — written by the app's Settings screen
+  (`storefrontSettingsMetafield.ts` in the admin panel; the field names are paired by hand).
+  `sje-mount` turns its three fields into:
+  - `reloadOnAddToCart` → `SJE.cart.reload`. `lib/cart.ts` reloads after a successful add,
+    but only once the attribution write and the merchant's script have settled (the script
+    is capped at 3 s). Reloading straight away would cancel the `cart/update.js` request
+    and lose the revenue credit on every add.
+  - `cartScript` → the BODY of `SJE.onCartAdd(detail)`, printed raw in a `script` tag of
+    its own. It is a separate tag so that a syntax error in the merchant's code breaks only
+    that tag and never the widget data. It is inline, not `new Function`, so a CSP without
+    `unsafe-eval` still runs it. `</script` is escaped so it cannot close the tag early.
+    `detail` (`CartAddDetail`) is also the `detail` of the `sje:cart:added` event. The
+    admin help text names its fields, so keep those names in step.
+  - `customCss` → one `style#sje-custom-css` in `head`. It is added from the inline script
+    so that a page with several blocks gets one copy, not one per block. It is
+    JSON-encoded with `</` escaped.
+- **Add to cart button settings are per BLOCK**, in all seven schemas, under an "Add to cart
+  button" header: `show_add_to_cart`, `atc_text_color` and `atc_background`. `readSettings`
+  parses them, `cartButtonOf()` bundles them into the one `cartButton` prop that every layout
+  passes to `Lightbox` → `ProductSheet` → `Detail`. With the button hidden, the sheet's
+  whole footer goes (toast and error included). The colours apply only while the button can
+  be pressed; a sold-out button stays grey.
 - [snippets/sje-mount.liquid](extensions/shoppable-videos/snippets/sje-mount.liquid) is the
   mount point, the widget data, and the lazy loader — the loading rules live there **once**,
   keyed by layout, so a page with three carousels fetches one script.
@@ -137,7 +196,7 @@ These are the **only magic numbers** in the extension. Everything else is derive
 
 ```css
 /* read a variable with var(), then multiply */
-.sje-widget__heading { margin-block-end: calc(var(--sje-standard-spacing, 8px) * 1.5); }
+.sje-widget__heading { margin-block-end: calc(var(--sje-standard-spacing, 8px) * 3); }
 .sje-widget__notice  { font-size:        calc(var(--sje-standard-font-size, 14px) * 1); }
 ```
 
@@ -151,9 +210,9 @@ Spacing, radii and hairlines — the small end:
 | 4px | `* 0.5` | the play glyph's optical nudge |
 | 6px | `* 0.75` | |
 | 8px | `* 1` | card radius |
-| 12px | `* 1.5` | row gap, heading margin |
+| 12px | `* 1.5` | row gap |
 | 16px | `* 2` | story-bar gap, the Lightbox gutter |
-| 24px | `* 3` | the widget's block margin |
+| 24px | `* 3` | the widget's block margin, the heading's gap to the row |
 | 48px | `* 6` | the title scrim's top padding |
 | 14px text | `calc(var(--sje-standard-font-size, 14px) * 1)` | |
 
@@ -289,6 +348,35 @@ phone. It is off it because the arithmetic ran the wrong way: a smaller track me
 columns, so a merchant with a narrow section got two across on desktop and three on a
 phone. How many go across is a merchant setting now — see the entry above. Masonry, which
 had the same track, is retired.
+
+### Breaking out of the theme — `SJE.free` in `sje-mount`
+
+- The `--pad-*` widths are meant as **percentages of the viewport**, but a widget is a
+  percentage of whatever the theme hands its `.shopify-block` wrapper, and every theme hands
+  it something different: Dawn's `.page-width` caps and pads it; Horizon's "Section" is a
+  flex column whose `align-items` is the merchant's Alignment setting (Left/Center/Right,
+  never stretch), so the wrapper **shrinks to the widget's intrinsic width** — about one
+  9:16 card for the carousel — and the heading wraps and the second card is clipped. Other
+  themes use grids with `justify-items: start`, inline-block wrappers, or padding on the
+  section itself. There is no set of class names that covers them.
+- So `sje-mount` carries a small inline script, `SJE.free(widget)`, that walks from the
+  widget up to and including its `.shopify-section` and, on **every** ancestor, clears
+  `max-width`, side `margin` and `padding`, sets `width: 100%`, and — from the **parent's
+  computed** `display`/`flex-direction` — adds `align-self: stretch` (flex column),
+  `flex: 1 1 100%` (flex row) or `grid-column: 1 / -1; justify-self: stretch` (grid). All
+  with `!important`, because it is the theme's own rules being overridden.
+- ⚠️ **It is inline, inside the widget, on purpose.** An inline script runs while the page is
+  still parsing, and every ancestor is already an open element — so the skeleton is painted
+  at full width from the first frame. A deferred asset (schema `"javascript"`) would run
+  after the skeleton had painted narrow. Keep it in the `.liquid`, keep it small, and keep
+  it before the loader script.
+- It is skipped for `product-videos` (a block in the product page's info column must NOT
+  take the whole product section — the same reason the `.page-width:has()` rule excludes
+  it) and for `floating-bubble` (draws nothing in place).
+- It stops at `.shopify-section`. A theme that constrains `main` or `body` itself keeps
+  that constraint — walking higher would restyle the whole page.
+- The `.page-width:has()` and `.shopify-block:has(> .sje-widget)` rules in `sje-widget.css`
+  remain as the no-JS floor: constrained, not broken.
 
 ## 4. Inline styles are deliberate — and they still use `var()`
 
@@ -440,6 +528,15 @@ Worth knowing before editing it, because each looks like a mistake otherwise:
   cards, whose height comes from a row of a stated height, and the **grid's**, whose width
   comes from a track — or once they hold real content. The grid is the one layout here that
   states no height anywhere, and that is why.
+- ⚠️ **A skeleton must match the component's geometry item for item, or it shifts on
+  swap.** The story bar is where this bit: it drew a fixed 8 bones and a caption bone
+  under every one, while `Stories.tsx` draws one circle per video and a caption only where
+  `media.title` is non-empty. On a `safe center` row, 8 → 3 circles slides everything
+  sideways; no titles makes the real row a caption shorter than its bone. So the story bar's
+  bone limit is `sje_media.size`, and its caption bone is behind
+  `sje_bone_item.title != blank` as well as `show_titles`. When a component's per-item
+  markup changes, change the bone with it — compare heights, gaps and counts, not just
+  the look.
 - A block that cannot find its widget renders **nothing** on the storefront, and an
   explanatory `.sje-widget__notice` in the theme editor only. Four reasons, four messages:
   no ID, no widget, switched off, no videos. Keep them distinct — a merchant staring at an

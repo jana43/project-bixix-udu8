@@ -193,6 +193,16 @@ export interface SJESettings {
    * deck. The story bar's circles have a shape of their own and ignore it.
    */
   cardRadius: number;
+  /**
+   * Whether the product sheet shows its Add to cart button. Every block offers
+   * it. Off, the sheet still shows the product, its options and "View full
+   * details" — it just does not sell from the video.
+   */
+  showAddToCart: boolean;
+  /** The Add to cart button's text and icon colour. */
+  addToCartColor: string;
+  /** The Add to cart button's fill. */
+  addToCartBackground: string;
 
   // ── Grid only ──
 
@@ -448,6 +458,11 @@ export const DEFAULT_SETTINGS: SJESettings = {
   stickerOnPreview: true,
   playerProducts: "sticker",
   cardRadius: 100,
+  showAddToCart: true,
+  // The sheet's own ink and paper — see `ProductSheet` — so a block saved
+  // before these settings existed draws exactly the button it always did.
+  addToCartColor: "#ffffff",
+  addToCartBackground: "#111111",
   columns: 4,
   columnsMobile: 2,
   videosShown: 8,
@@ -705,6 +720,9 @@ export function readSettings(node: HTMLElement): SJESettings {
       MIN_CARD_RADIUS,
       MAX_CARD_RADIUS,
     ),
+    showAddToCart: asFlag(parsed.show_add_to_cart, DEFAULT_SETTINGS.showAddToCart),
+    addToCartColor: asColour(parsed.atc_text_color, DEFAULT_SETTINGS.addToCartColor),
+    addToCartBackground: asColour(parsed.atc_background, DEFAULT_SETTINGS.addToCartBackground),
     columns: asCount(parsed.columns, DEFAULT_SETTINGS.columns, MIN_COLUMNS, MAX_COLUMNS),
     columnsMobile: asCount(
       parsed.columns_mobile,
@@ -763,5 +781,24 @@ export function readSettings(node: HTMLElement): SJESettings {
     previewMode: asPreviewMode(parsed.preview_mode),
     lazyLoad: asFlag(parsed.lazy_load, DEFAULT_SETTINGS.lazyLoad),
     rowAlignment: asRowAlignment(parsed.row_alignment),
+  };
+}
+
+/** The product sheet's Add to cart button, as one placement configured it. */
+export interface CartButton {
+  show: boolean;
+  color: string;
+  background: string;
+}
+
+/**
+ * The three button settings as the one prop the Lightbox threads down to the
+ * sheet, so each layout passes a single value rather than three.
+ */
+export function cartButtonOf(settings: SJESettings): CartButton {
+  return {
+    show: settings.showAddToCart,
+    color: settings.addToCartColor,
+    background: settings.addToCartBackground,
   };
 }

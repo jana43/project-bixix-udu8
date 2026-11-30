@@ -26,6 +26,7 @@ import { Lightbox } from "./Lightbox";
 import { RailArrows } from "./RailArrows";
 import { Sticker } from "./Sticker";
 import type { WidgetProps } from "../lib/mount";
+import { cartButtonOf } from "../lib/settings";
 
 /** Matches the Liquid skeleton, so nothing jumps when this takes over. */
 const CARD_HEIGHT = "100%";
@@ -293,6 +294,7 @@ export function Carousel({ widget, settings }: WidgetProps) {
           index={open}
           live={live}
           products={settings.playerProducts}
+          cartButton={cartButtonOf(settings)}
           widgetId={widget.id}
           onIndex={setOpenAt}
           onClose={() => setOpenAt(null)}

@@ -7,12 +7,24 @@
 // time the script is asked for.
 //
 // Shapes mirror what `saveWidgets.ts` / `saveAppMedia.ts` write into the
-// app-installation metafields, read back through `app.metafields` in Liquid.
+// shop's `$app:shoppable_videos` metafields, read back through
+// `shop.metafields['$app:shoppable_videos']` in Liquid.
 // Every field is optional-by-attitude: a widget saved by an older version of
 // the app may be missing anything, so components must not assume.
 
 import { shuffleOrder } from "./shuffleOrder";
 import type { Money } from "./money";
+
+/** One product photo, with the shape the gallery sizes its slide from. */
+export interface SJEImage {
+  url: string;
+  /**
+   * Width over height, from the Ajax API's `media[].aspect_ratio`. Absent when
+   * the store did not list the photo among its media — the gallery then falls
+   * back to a fixed slide width.
+   */
+  aspect?: number;
+}
 
 export interface SJEProduct {
   id: string;
@@ -51,7 +63,7 @@ export interface SJEProduct {
    * a list row, which is all it was ever asked for. `imageUrl` stays the
    * single-image fallback for a sheet opened before this lands.
    */
-  images?: string[];
+  images?: SJEImage[];
   /**
    * The product description as PLAIN TEXT, paragraphs and bullets preserved
    * as line breaks.
@@ -116,6 +128,12 @@ export interface SJEMedia {
   stickerSize?: number;
   stickerRotation?: number;
   showSticker?: boolean;
+  /**
+   * Whether `title` is drawn — the player's title and a story's caption. Only
+   * an explicit `false` hides it, matching the app's `AppMedia.showTitle`; the
+   * title still labels the video for screen readers either way.
+   */
+  showTitle?: boolean;
   addedAt?: string;
 }
 
@@ -220,7 +238,15 @@ export interface SJEGlobal {
    * existed. Readers must treat "missing" as the old behaviour, not as "denied"
    * — see `enabled()`.
    */
-  plan?: { analytics: boolean };
+  plan?: {
+    analytics: boolean;
+    /**
+     * Whether to draw "Powered by Glimz". Already resolved in Liquid — plan
+     * permission AND merchant preference — see `lib/watermark.ts`. Anything
+     * but `false` means shown.
+     */
+    watermark?: boolean;
+  };
   /**
    * Whether any block on the page has a full-screen player open.
    *
@@ -274,6 +300,25 @@ export interface SJEGlobal {
    * uniform.
    */
   bubbleClaimed?: boolean;
+  /**
+   * The shop-wide add-to-cart behaviour from the app's Settings screen,
+   * written by `sje-mount.liquid` from the `storefront` shop metafield.
+   *
+   * Absent on a page whose snippet predates it, which reads as "no reload".
+   */
+  cart?: {
+    /** Reload the page once an add has succeeded and been attributed. */
+    reload: boolean;
+  };
+  /**
+   * The merchant's "Cart event script", wrapped by `sje-mount.liquid` as the
+   * body of this function and printed in a `script` tag of its own, so a
+   * syntax error in it costs only itself and never the widget's data.
+   *
+   * Called by `lib/cart.ts` after every successful add, with the same detail
+   * the `sje:cart:added` event carries. Absent when the merchant saved none.
+   */
+  onCartAdd?: (detail: import("./cart").CartAddDetail) => unknown;
 }
 
 declare global {

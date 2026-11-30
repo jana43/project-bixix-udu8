@@ -47,6 +47,7 @@ import { Lightbox } from "./Lightbox";
 import { Sticker } from "./Sticker";
 import type { PreviewMode } from "../lib/settings";
 import type { WidgetProps } from "../lib/mount";
+import { cartButtonOf } from "../lib/settings";
 
 /** The space between cards, in standard spacings. Matches the carousel's row. */
 const GAP_STEPS = 1.5;
@@ -425,6 +426,7 @@ export function Grid({ widget, settings }: WidgetProps) {
           index={open}
           live={live}
           products={settings.playerProducts}
+          cartButton={cartButtonOf(settings)}
           widgetId={widget.id}
           onIndex={setOpenAt}
           onClose={() => setOpenAt(null)}

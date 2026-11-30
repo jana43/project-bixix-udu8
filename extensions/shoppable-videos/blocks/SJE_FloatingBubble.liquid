@@ -1,5 +1,6 @@
 {%- assign sje_key = 'widget_' | append: block.settings.widget_id -%}
-{%- assign sje_widget = app.metafields.shoppable_videos[sje_key].value -%}
+{%- assign sje_widget = shop.metafields['$app:shoppable_videos'][sje_key].value -%}
+{%- if sje_widget == blank -%}{%- assign sje_widget = app.metafields.shoppable_videos[sje_key].value -%}{%- endif -%}
 {%- assign sje_plan = app.metafields.shoppable_videos_plan.entitlements.value -%}
 {%- assign sje_live = sje_widget.media | reject: 'deactivated', true | reject: 'enabled', false -%}
 {%- assign sje_locked = true -%}{%- if sje_plan.layouts contains 'floating-bubble' -%}{%- assign sje_locked = false -%}{%- endif -%}
@@ -156,6 +157,29 @@
         { "value": "hidden", "label": "Hidden" }
       ],
       "default": "sticker"
+    },
+    {
+      "type": "header",
+      "content": "Add to cart button"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_add_to_cart",
+      "label": "Show Add to cart button",
+      "info": "In the product panel that opens from the full-screen video. Off, shoppers can still see the product and open its page.",
+      "default": true
+    },
+    {
+      "type": "color",
+      "id": "atc_text_color",
+      "label": "Button text color",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "atc_background",
+      "label": "Button background color",
+      "default": "#111111"
     }
   ]
 }

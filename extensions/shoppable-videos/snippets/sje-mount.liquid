@@ -1,5 +1,11 @@
 {%- assign sje_media = media | default: widget.media -%}
-{%- assign sje_an = app.metafields.shoppable_videos_plan.entitlements.value.analytics -%}
+{%- assign sje_pl = app.metafields.shoppable_videos_plan.entitlements.value -%}
+{%- assign sje_an = sje_pl.analytics -%}
+{%- assign sje_wm = true -%}
+{%- if sje_pl.removeWatermark == true and shop.metafields['$app:shoppable_videos'].branding.value.hideWatermark == true -%}{%- assign sje_wm = false -%}{%- endif -%}
+{%- assign sje_sf = shop.metafields['$app:shoppable_videos'].storefront.value -%}
+{%- assign sje_reload = false -%}
+{%- if sje_sf.reloadOnAddToCart == true -%}{%- assign sje_reload = true -%}{%- endif -%}
 <div
   id="sje-{{ layout }}-{{ widget_id }}"
   class="sje-mount sje-mount--{{ layout }}"
@@ -69,6 +75,8 @@
       {%- assign sje_bone_limit = settings.columns | default: 4 | times: 2 -%}
     {%- elsif layout == 'grid' -%}
       {%- assign sje_bone_limit = settings.videos_shown | default: 8 -%}
+    {%- elsif layout == 'story-bar' -%}
+      {%- assign sje_bone_limit = sje_media.size -%}
     {%- else -%}
       {%- assign sje_bone_limit = 8 -%}
     {%- endif -%}
@@ -95,9 +103,9 @@
       {%- elsif layout == 'story-bar' -%}
         <div class="sje-bone-column" style="{{ sje_bone_column }}">
           <div class="sje-widget__item sje-bone" style="{{ sje_bone }}{{ sje_bone_shape }}">&nbsp;</div>
-          {%- unless settings.show_titles == false -%}
+          {%- if settings.show_titles != false and sje_bone_item.title != blank and sje_bone_item.showTitle != false -%}
             <div class="sje-widget__item sje-bone sje-bone--caption" style="{{ sje_bone }}{{ sje_bone_caption }}">&nbsp;</div>
-          {%- endunless -%}
+          {%- endif -%}
         </div>
       {%- else -%}
         <div class="sje-widget__item sje-bone" style="{{ sje_bone }}{{ sje_bone_shape }}">&nbsp;</div>
@@ -106,15 +114,64 @@
   </div>
   {%- endunless -%}
 </div>
+{%- unless layout == 'product-videos' or layout == 'floating-bubble' -%}
+<script>
+  (function () {
+    var SJE = (window.SJE = window.SJE || {});
+    SJE.free = SJE.free || function (el) {
+      for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        var s = p.style, d = getComputedStyle(p), q = p.parentElement, pd = q ? getComputedStyle(q) : null;
+        s.setProperty('box-sizing', 'border-box', 'important');
+        s.setProperty('max-width', 'none', 'important');
+        s.setProperty('width', '100%', 'important');
+        s.setProperty('min-width', '0', 'important');
+        s.setProperty('margin-left', '0', 'important');
+        s.setProperty('margin-right', '0', 'important');
+        s.setProperty('padding-left', '0', 'important');
+        s.setProperty('padding-right', '0', 'important');
+        if (d.display.indexOf('inline') === 0) s.setProperty('display', 'block', 'important');
+        if (pd && pd.display.indexOf('flex') !== -1) {
+          if (pd.flexDirection.indexOf('row') === 0) s.setProperty('flex', '1 1 100%', 'important');
+          else s.setProperty('align-self', 'stretch', 'important');
+        } else if (pd && pd.display.indexOf('grid') !== -1) {
+          s.setProperty('grid-column', '1 / -1', 'important');
+          s.setProperty('justify-self', 'stretch', 'important');
+        }
+        if (p.classList.contains('shopify-section')) break;
+      }
+    };
+    var m = document.getElementById({{ 'sje-' | append: layout | append: '-' | append: widget_id | json }});
+    var w = m && m.closest('.sje-widget');
+    if (w) SJE.free(w);
+  })();
+</script>
+{%- endunless -%}
+{%- comment -%}
+  Deploy marker — view the page source and search for `sje-version` to see which
+  extension build a storefront is actually serving. Empty on purpose: a
+  `<noscript>` with no content renders nothing, even with JavaScript off. Bump
+  `data-sje-version` on every deploy; keep `data-sje-ingest` in step with
+  `SJE.ingest.host` below.
+{%- endcomment -%}
+<noscript class="sje-version" data-sje-version="2026-11-25.3-show-title" data-sje-ingest="https://shoppable-videos-analytics.analytics-backend-worker.workers.dev"></noscript>
 <script>
   (function () {
     var SJE = (window.SJE = window.SJE || {});
     SJE.widgets = SJE.widgets || {};
     SJE.scripts = SJE.scripts || {};
-    SJE.plan = SJE.plan || { analytics: {{ sje_an | json }} };
+    SJE.plan = SJE.plan || { analytics: {{ sje_an | json }}, watermark: {{ sje_wm | json }} };
+    SJE.cart = SJE.cart || { reload: {{ sje_reload | json }} };
+    {%- if sje_sf.customCss != blank -%}
+    if (!document.getElementById("sje-custom-css")) {
+      var css = document.createElement("style");
+      css.id = "sje-custom-css";
+      css.textContent = {{ sje_sf.customCss | json | replace: '</', '<\/' }};
+      document.head.appendChild(css);
+    }
+    {%- endif -%}
     {%- if sje_an -%}
     SJE.ingest = SJE.ingest || {
-      host: "http://127.0.0.1:3559",
+      host: "https://shoppable-videos-analytics.analytics-backend-worker.workers.dev",
       cell: "shoppable_videos",
       shop: {{ shop.permanent_domain | json }},
       country: {{ localization.country.iso_code | json }}
@@ -131,7 +188,8 @@
     {%- if sje_media.size == 0 -%}
       {%- for sje_media_id in widget.mediaIds -%}
         {%- assign sje_media_key = 'media_' | append: sje_media_id -%}
-        {%- assign sje_one = app.metafields.shoppable_videos[sje_media_key].value -%}
+        {%- assign sje_one = shop.metafields['$app:shoppable_videos'][sje_media_key].value -%}
+        {%- if sje_one == blank -%}{%- assign sje_one = app.metafields.shoppable_videos[sje_media_key].value -%}{%- endif -%}
         {%- if sje_one != blank and sje_one.deactivated != true and sje_one.enabled != false -%}
           SJE.widgets[{{ widget_id | json }}].media.push({{ sje_one | json }});
         {%- endif -%}
@@ -169,3 +227,11 @@
     {%- endif -%}
   })();
 </script>
+{%- if sje_sf.cartScript != blank -%}
+<script>
+  window.SJE = window.SJE || {};
+  window.SJE.onCartAdd = window.SJE.onCartAdd || function (detail) {
+{{ sje_sf.cartScript | replace: '</script', '<\/script' | replace: '</SCRIPT', '<\/SCRIPT' }}
+  };
+</script>
+{%- endif -%}

@@ -49,6 +49,7 @@ import { RailArrows } from "./RailArrows";
 import { Sticker } from "./Sticker";
 import type { PreviewMode, ProductFilter } from "../lib/settings";
 import type { WidgetProps } from "../lib/mount";
+import { cartButtonOf } from "../lib/settings";
 
 /** The space between cards, in standard spacings. Matches the carousel's row. */
 const GAP_STEPS = 1.5;
@@ -402,6 +403,7 @@ export function ProductVideos({ widget, settings }: WidgetProps) {
           index={open}
           live={live}
           products={settings.playerProducts}
+          cartButton={cartButtonOf(settings)}
           widgetId={widget.id}
           onIndex={setOpenAt}
           onClose={() => setOpenAt(null)}

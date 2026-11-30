@@ -95,6 +95,10 @@ export function ProductRail({ media, onOpen }: ProductRailProps) {
       style={{
         position: "absolute",
         insetInline: 0,
+        // Handles a click (to stop propagation), so a phone would otherwise
+        // flash its tap highlight over the whole rail. See the stage in
+        // `Lightbox.tsx`.
+        WebkitTapHighlightColor: "transparent",
         // Clear of the progress hairline at the very bottom.
         bottom: sp(0.375),
         // Bottom-up scrim, so the cards read over a bright frame.
@@ -170,6 +174,7 @@ function Card({ product, waiting, onOpen }: CardProps) {
         boxShadow: "0 1px 4px rgba(0,0,0,0.25)",
         textDecoration: "none",
         color: "inherit",
+        WebkitTapHighlightColor: "transparent",
       }}
     >
       <div

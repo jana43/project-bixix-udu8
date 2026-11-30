@@ -37,6 +37,7 @@ import { Lightbox } from "./Lightbox";
 import { Arrow, RailArrows } from "./RailArrows";
 import { Sticker } from "./Sticker";
 import type { WidgetProps } from "../lib/mount";
+import { cartButtonOf } from "../lib/settings";
 
 /**
  * How many cards are drawn either side of the middle one.
@@ -716,6 +717,7 @@ export function Stacked({ widget, settings }: WidgetProps) {
           index={open}
           live={live}
           products={settings.playerProducts}
+          cartButton={cartButtonOf(settings)}
           widgetId={widget.id}
           // ⚠️ `setOpenAt` ONLY — the deck deliberately does not follow.
           //

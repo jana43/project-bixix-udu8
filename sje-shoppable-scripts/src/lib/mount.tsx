@@ -19,6 +19,8 @@ import { render, type ComponentType } from "preact";
 import { trackWidgetImpression } from "./analytics";
 import { widget, type SJEWidget } from "./sje";
 import { readSettings, type SJESettings } from "./settings";
+import { watermarkOn } from "./watermark";
+import { Watermark } from "../components/Watermark";
 
 export interface WidgetProps {
   /** The merchant's content, shared by every block showing this widget. */
@@ -56,6 +58,38 @@ function mountInto(node: HTMLElement, Component: ComponentType<WidgetProps>): vo
   // Read per mount point, not once per script: two blocks can show the same
   // widget with different settings, and each owns its own.
   render(<Component widget={found} settings={readSettings(node)} />, node);
+
+  mountWatermark(node);
+}
+
+/**
+ * The in-place "Powered by Glimz", as the LAST child of the widget's
+ * `.sje-widget` wrapper — never inside the mount node, which the layout owns
+ * and which is `height: 100%` in the carousel and stacked blocks, so anything
+ * after the component there would overflow the section.
+ *
+ * The floating bubble has no wrapper (see CLAUDE.md) and so gets nothing here;
+ * it carries the watermark in its Lightbox, like every layout does.
+ *
+ * Guarded on the wrapper rather than the node: a theme-editor re-render
+ * replaces the whole wrapper, so a new one is a new place to draw.
+ */
+function mountWatermark(node: HTMLElement): void {
+  if (!watermarkOn()) return;
+
+  const wrapper = node.closest<HTMLElement>(".sje-widget");
+  if (!wrapper || wrapper.querySelector(":scope > .sje-watermark-host")) return;
+
+  const host = document.createElement("div");
+  host.className = "sje-watermark-host";
+  // `display: contents` so the host is not a box of its own — the label
+  // inside is what joins the wrapper's flex column (carousel, stacked) or is
+  // pinned to its corner (banner).
+  host.style.display = "contents";
+  wrapper.appendChild(host);
+
+  const corner = wrapper.classList.contains("sje-widget--banner");
+  render(<Watermark placement={corner ? "corner" : "below"} />, host);
 }
 
 /**

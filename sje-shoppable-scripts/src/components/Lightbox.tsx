@@ -26,8 +26,10 @@ import { BASE_SPACING, fs, sp, SPACING_VAR, useTokenPx } from "../lib/tokens";
 import { Sticker } from "./Sticker";
 import { ProductRail } from "./ProductRail";
 import { ProductSheet, type SheetState } from "./ProductSheet";
+import { Watermark } from "./Watermark";
+import { watermarkOn } from "../lib/watermark";
 import type { LiveProducts } from "../lib/products";
-import type { PlayerProducts } from "../lib/settings";
+import { DEFAULT_SETTINGS, cartButtonOf, type CartButton, type PlayerProducts } from "../lib/settings";
 
 /**
  * The fallback, and only the fallback.
@@ -254,7 +256,7 @@ function Neighbour({ media, slot, frameWidth, live, products }: NeighbourProps) 
         <Sticker media={media} frameWidth={frameWidth} live={live} />
       )}
 
-      {media.title && products !== "free-scroll" && (
+      {media.title && media.showTitle !== false && products !== "free-scroll" && (
         <div
           class="sje-player__neighbour-veil"
           style={{
@@ -348,6 +350,12 @@ interface LightboxProps {
    * records the video rather than recording nothing.
    */
   widgetId?: string;
+  /**
+   * This placement's Add to cart button — shown or not, and its colours.
+   * Passed straight through to `ProductSheet`; the player draws no button of
+   * its own. Optional so a caller without block settings gets the defaults.
+   */
+  cartButton?: CartButton;
   onIndex: (next: number) => void;
   onClose: () => void;
 }
@@ -358,6 +366,7 @@ export function Lightbox({
   live,
   products,
   widgetId,
+  cartButton = cartButtonOf(DEFAULT_SETTINGS),
   onIndex,
   onClose,
 }: LightboxProps) {
@@ -902,6 +911,9 @@ export function Lightbox({
           // Stops a swipe that runs out of overlay from scrolling the page
           // behind it, on the browsers that chain scrolls by default.
           overscrollBehavior: "contain",
+          // It closes on a click, so a phone would otherwise flash its tap
+          // highlight across the whole scrim. See the stage below.
+          WebkitTapHighlightColor: "transparent",
         }}
       >
         {/* The stage. Clicks stop here, so only the scrim closes.
@@ -956,6 +968,12 @@ export function Lightbox({
             overflow: "hidden",
             background: "#000",
             cursor: "pointer",
+            // ⚠️ Every element with a click handler needs this, not only the
+            // buttons. Android Chrome paints its tap highlight over the whole
+            // of the nearest ancestor that handles clicks — and the stage
+            // handles them (tap to pause), so every tap on the video flashed
+            // a blue wash over the entire frame.
+            WebkitTapHighlightColor: "transparent",
           }}
         >
           {/* ── The reel ──
@@ -1226,7 +1244,7 @@ export function Lightbox({
             </div>
           )}
 
-          {media.title && products !== "free-scroll" && (
+          {media.title && media.showTitle !== false && products !== "free-scroll" && (
             <div
               class="sje-player__title"
               style={{
@@ -1317,6 +1335,10 @@ export function Lightbox({
             </div>
           )}
 
+          {/* Top-left of the stage, opposite mute and close. Before the sheet
+              so an open product sheet covers it. */}
+          {watermarkOn() && <Watermark placement="player" />}
+
           {/* Last in the stage, so it draws over the rail, the title and the
               progress hairline alike. It renders nothing at all until it is
               opened, and keeps itself mounted for the length of its exit —
@@ -1325,6 +1347,7 @@ export function Lightbox({
             media={media}
             state={sheet}
             widgetId={widgetId}
+            cartButton={cartButton}
             // Picking a row out of the list is the tap that says which product
             // the shopper actually wanted — the badge tap that opened the list
             // only counted the one it named.
@@ -1348,6 +1371,8 @@ export function Lightbox({
             insetInlineEnd: CONTROL_INSET_X,
             display: "flex",
             gap: sp(1),
+            // Handles a click (to stop propagation); see the stage.
+            WebkitTapHighlightColor: "transparent",
           }}
         >
           {source && (

@@ -133,6 +133,65 @@
   padding-inline: 0 !important;
 }
 
+/* ── Fill the app-block wrapper, whatever the theme did to it ──
+
+   Every theme renders an app block inside a wrapper Shopify writes, not the
+   theme: `<div class="shopify-block shopify-app-block">`. That wrapper is the
+   one element between the widget and the theme that is the same in every
+   theme — so it is the one place to settle the widget's measure, and this
+   rule is what makes the `--pad-*` percentages below mean the same thing on
+   every storefront.
+
+   The widget's width is a percentage of that wrapper, and the wrapper's
+   width is whatever the theme's section layout hands it. Four cases, one for
+   each layout mode a theme can put its blocks in, and every declaration
+   here answers exactly one of them:
+
+     block flow   — Dawn and its family. The wrapper is a plain block and
+                    already fills the section; `width: 100%` changes nothing.
+     flex column  — Horizon and any theme built like it. The section is a
+                    column whose `align-items` is the merchant's Alignment
+                    setting (Left / Center / Right, no stretch), so the
+                    wrapper shrinks to its content's INTRINSIC width. For the
+                    carousel that is about one 9:16 card at 70vh, and 90% of
+                    that is a wrapped heading and a clipped second card.
+                    `align-self: stretch` overrides the section's alignment
+                    for this one item.
+     flex row     — the same themes with Direction set to Horizontal. A row
+                    item's width is its flex basis, and `auto` means content
+                    size again; `width: 100%` gives it the section instead.
+                    `flex-shrink` stays at its default so a widget placed
+                    beside another block still shares the row.
+     grid         — themes that lay blocks out as grid cells with
+                    `justify-items: start`. `justify-self: stretch` fills the
+                    cell. Deliberately NOT `grid-column: 1 / -1`: spanning the
+                    grid would take the widget out of a product page's info
+                    column, the one place a block is meant to share a grid.
+
+   `min-width: 0` and `max-width: none` clear a theme's own caps on the
+   wrapper, should it have any; `box-sizing` makes the 100% mean the outer
+   edge even if the theme gave the wrapper padding.
+
+   `>` on purpose: some themes wrap their OWN blocks in `.shopify-block` too,
+   and a group the merchant sized to fit should keep that.
+
+   ⚠️ This rule and the `.page-width` one above are the CSS-only floor. The
+   real breakout is the inline script in `snippets/sje-mount.liquid`
+   (`SJE.free`), which walks from the widget up to its `.shopify-section` and
+   applies the same treatment to EVERY ancestor from computed styles, so it
+   needs no class names and works on any theme. It runs while the page is
+   still parsing, so the skeleton is painted at full width too. See
+   CLAUDE.md §3 "Breaking out of the theme". These two rules stay for
+   browsers with scripting off, and for the theme editor's first paint. */
+.shopify-block:has(> .sje-widget) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  align-self: stretch;
+  justify-self: stretch;
+}
+
 .sje-widget {
   margin-block: calc(var(--sje-standard-spacing, 8px) * 3);
 }
@@ -159,6 +218,23 @@
 
 .sje-widget--pad-none {
   width: 98%;
+}
+
+/* ── The banner's None is NONE ──
+
+   For the row layouts, None keeps a hair of margin — 98%, and the block's
+   `margin-block` — because a heading or a card hard against the viewport
+   edge reads as a fault. A banner is different: it is a full-bleed hero, and
+   a merchant who chose None wants it edge to edge, with nothing above or
+   below either. The 1% each side and the 24px top and bottom that None used
+   to leave were exactly what they were trying to turn off.
+
+   The block writes the matching `margin-block: 0` inline, because its inline
+   `margin` would otherwise beat this file. Both breakpoints, since the
+   mobile block below re-declares the width. */
+.sje-widget--banner.sje-widget--pad-none {
+  width: 100%;
+  margin-block: 0;
 }
 
 /* ── The banner's own unit ──
@@ -267,6 +343,10 @@
     width: 99%;
   }
 
+  .sje-widget--banner.sje-widget--pad-none {
+    width: 100%;
+  }
+
   /* The merchant's other answer. See the note beside the desktop
      declaration for why a count is not derived. */
   .sje-widget--grid,
@@ -284,8 +364,13 @@
   }
 }
 
+/* `* 3`, the same as the widget's own block margin, so the heading stands
+   off the row by as much as the widget stands off its neighbours. It WAS
+   `* 1.5`, the row gap — and a heading three lines of body text tall with a
+   12px gap under it sat on the cards like a caption on the wrong side. The
+   snippet writes the same value inline; this is the no-inline fallback. */
 .sje-widget__heading {
-  margin-block-end: calc(var(--sje-standard-spacing, 8px) * 1.5);
+  margin-block-end: calc(var(--sje-standard-spacing, 8px) * 3);
 }
 
 /* Shown only in the theme editor — see the snippet. Deliberately plain and

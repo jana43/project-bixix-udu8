@@ -15,6 +15,7 @@
 // simply "not found".
 import { numericProductId, trackAddToCart } from "./analytics";
 import { storeRoot } from "./shopify";
+import { sje } from "./sje";
 
 /** What happened, in a shape the button can render without a try/catch. */
 export type AddResult = { ok: true } | { ok: false; message: string };
@@ -29,6 +30,38 @@ export interface AddSource {
   /** Which placement it was played in, when the caller knows. */
   widgetId?: string;
 }
+
+/**
+ * What a successful add tells the merchant's code.
+ *
+ * The same object is the `detail` of the `sje:cart:added` event and the one
+ * argument of `SJE.onCartAdd` — the "Cart event script" from the app's
+ * Settings screen. The admin screen's help text names these fields, so a
+ * rename here is a rename there too.
+ */
+export interface CartAddDetail {
+  /** The numeric variant id, as the Ajax cart API takes it. */
+  variantId: number;
+  quantity: number;
+  /** The numeric product id, when the caller knew which product it was. */
+  productId?: string;
+  /** The video the shopper added from. */
+  mediaId?: string;
+  /** The placement that video was played in. */
+  widgetId?: string;
+  /** The cart line `/cart/add.js` returned, or `null` if it sent none. */
+  item: unknown;
+}
+
+/**
+ * How long a reload waits for the merchant's script to finish, in ms.
+ *
+ * A script that returns a promise — a fetch to refresh a cart drawer, say — is
+ * awaited before the page goes, or it would be cut off mid-request. The cap is
+ * what stops a promise that never settles from leaving the shopper on a page
+ * that never reloads.
+ */
+const HOOK_WAIT_MS = 3000;
 
 /**
  * The cart attribute that credits a later checkout to a video.
@@ -102,10 +135,49 @@ const GENERIC_FAILURE = "Could not add to cart. Please try again.";
  * `Toast` in `ProductSheet`. That works on every theme, which is exactly why
  * the feedback lives there rather than in the theme's drawer.
  */
-function announce(): void {
+function announce(detail: CartAddDetail): void {
   for (const name of ["cart:refresh", "sje:cart:added"]) {
-    document.dispatchEvent(new CustomEvent(name, { bubbles: true }));
+    document.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
   }
+}
+
+/**
+ * Run the merchant's "Cart event script", if they saved one.
+ *
+ * ⚠️ Never throws, and never lets the merchant's code decide whether the add
+ * worked — the item is already in the cart by the time this runs. An error in
+ * their script is logged where they will look for it and otherwise ignored.
+ *
+ * Returns whatever the script returned, so a reload can wait on a promise.
+ */
+function runCartHook(detail: CartAddDetail): unknown {
+  const hook = sje().onCartAdd;
+  if (typeof hook !== "function") return undefined;
+
+  try {
+    return hook(detail);
+  } catch (error) {
+    console.error("[SJE] the cart event script failed:", error);
+    return undefined;
+  }
+}
+
+/** `work`, or nothing after `ms` — whichever comes first. Never rejects. */
+function settleWithin(work: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, ms);
+    work.then(
+      () => {
+        window.clearTimeout(timer);
+        resolve();
+      },
+      (error: unknown) => {
+        console.error("[SJE] the cart event script failed:", error);
+        window.clearTimeout(timer);
+        resolve();
+      },
+    );
+  });
 }
 
 /**
@@ -194,6 +266,12 @@ export async function addToCart(
     });
 
     if (response.ok) {
+      // `{ items: [line] }`, because the request sent `items`.
+      const body = (await response.json().catch(() => null)) as
+        | { items?: unknown[] }
+        | null;
+
+      let attributed: Promise<void> = Promise.resolve();
       if (source) {
         trackAddToCart(
           source.mediaId,
@@ -201,12 +279,38 @@ export async function addToCart(
           source.value * quantity,
           source.widgetId,
         );
-        // Fire and forget: the shopper's confirmation must not wait on an
+        // Not awaited: the shopper's confirmation must not wait on an
         // attribution write, and a cart that ends up without the attribute
-        // costs a revenue credit, not a sale.
-        void attribute(source);
+        // costs a revenue credit, not a sale. A reload is the one thing that
+        // DOES wait for it — see below.
+        attributed = attribute(source);
       }
-      announce();
+
+      const detail: CartAddDetail = {
+        variantId,
+        quantity,
+        productId: source ? numericProductId(source.productId) : undefined,
+        mediaId: source?.mediaId,
+        widgetId: source?.widgetId,
+        item: body?.items?.[0] ?? null,
+      };
+
+      announce(detail);
+      const hooked = runCartHook(detail);
+
+      if (sje().cart?.reload) {
+        // ⚠️ Both are awaited before the page goes. A reload mid-request
+        // cancels it, so reloading straight away would drop the attribution
+        // write — and with it the revenue credit — on every single add, and
+        // cut off a merchant script that was still fetching. The analytics
+        // buffer needs nothing here: `analytics.ts` sends on `pagehide`.
+        await Promise.all([
+          attributed,
+          settleWithin(Promise.resolve(hooked), HOOK_WAIT_MS),
+        ]);
+        window.location.reload();
+      }
+
       return { ok: true };
     }
 

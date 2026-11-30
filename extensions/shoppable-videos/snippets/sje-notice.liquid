@@ -4,22 +4,22 @@
     {%- case reason -%}
       {%- when 'not-found' -%}
         No widget found with ID {{ widget_id }}. Check it against the ID in the
-        Shoppable Videos app.
+        Glimz Shoppable Video app.
       {%- when 'off' -%}
         &ldquo;{{ name }}&rdquo; is switched off, so it is hidden from shoppers.
-        Turn on Active in the Shoppable Videos app to show it.
+        Turn on Active in the Glimz Shoppable Video app to show it.
       {%- when 'locked' -%}
         &ldquo;{{ name }}&rdquo; uses a layout your plan does not include, so it
-        is hidden from shoppers. Upgrade in the Shoppable Videos app to show it.
+        is hidden from shoppers. Upgrade in the Glimz Shoppable Video app to show it.
       {%- when 'paused' -%}
         &ldquo;{{ name }}&rdquo; is paused because your plan includes fewer
-        widgets. Upgrade in the Shoppable Videos app, or delete another widget.
+        widgets. Upgrade in the Glimz Shoppable Video app, or delete another widget.
       {%- when 'empty' -%}
         &ldquo;{{ name }}&rdquo; has no videos yet, so there is nothing to show.
-        Add some in the Shoppable Videos app.
+        Add some in the Glimz Shoppable Video app.
       {%- else -%}
         Enter a Widget ID in this block&rsquo;s settings. You can find it under
-        the widget&rsquo;s name in the Shoppable Videos app.
+        the widget&rsquo;s name in the Glimz Shoppable Video app.
     {%- endcase -%}
   </div>
   {%- if frame != blank -%}</div>{%- endif -%}

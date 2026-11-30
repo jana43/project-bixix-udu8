@@ -49,6 +49,7 @@ import { Lightbox } from "./Lightbox";
 import { Sticker } from "./Sticker";
 import type { BannerPosition } from "../lib/settings";
 import type { WidgetProps } from "../lib/mount";
+import { cartButtonOf } from "../lib/settings";
 
 /**
  * How much of the banner must be on screen before it plays.
@@ -328,6 +329,7 @@ export function Banner({ widget, settings }: WidgetProps) {
           index={openAt}
           live={live}
           products={settings.playerProducts}
+          cartButton={cartButtonOf(settings)}
           widgetId={widget.id}
           onIndex={setOpenAt}
           onClose={() => setOpenAt(null)}

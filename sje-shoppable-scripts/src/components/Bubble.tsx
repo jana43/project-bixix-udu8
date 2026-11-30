@@ -43,6 +43,7 @@ import { Portal } from "../lib/portal";
 import { Lightbox } from "./Lightbox";
 import type { BubblePosition, BubbleShape } from "../lib/settings";
 import type { WidgetProps } from "../lib/mount";
+import { cartButtonOf } from "../lib/settings";
 
 /**
  * Whether THIS bubble is the one the page draws.
@@ -580,6 +581,7 @@ export function Bubble({ widget, settings }: WidgetProps) {
           index={open}
           live={live}
           products={settings.playerProducts}
+          cartButton={cartButtonOf(settings)}
           widgetId={widget.id}
           onIndex={setOpenAt}
           onClose={() => setOpenAt(null)}

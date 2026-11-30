@@ -46,7 +46,8 @@ import { productUrl } from "../lib/shopify";
 import { NBSP, NOT_EMPTY } from "../lib/notEmpty";
 import { fs, sp } from "../lib/tokens";
 import { Check, ChevronLeft, ChevronRight, ShoppingBag, X } from "../lib/icons";
-import type { SJEMedia, SJEProduct, SJEVariant } from "../lib/sje";
+import type { SJEImage, SJEMedia, SJEProduct, SJEVariant } from "../lib/sje";
+import type { CartButton } from "../lib/settings";
 
 /** Which view the sheet is showing, and what is behind it. */
 export interface SheetState {
@@ -115,6 +116,10 @@ const SCROLLER = {
   flex: "1 1 auto",
   minHeight: 0,
   overflowY: "auto",
+  // Stated, because `overflow-y: auto` alone turns `overflow-x` from
+  // `visible` to `auto`, and anything a pixel wide of the sheet — a shadow, a
+  // badge, a button hanging off a track — becomes a scrollbar across it.
+  overflowX: "hidden",
   // Stops a swipe that runs out of content from scrolling the page behind the
   // dialog, and from being read as a swipe on the video.
   overscrollBehavior: "contain",
@@ -174,6 +179,11 @@ interface ProductSheetProps {
    * Optional so a caller without one still attributes the video.
    */
   widgetId?: string;
+  /**
+   * The block's Add to cart button: whether the detail view draws it, and in
+   * what colours. See `showAddToCart` in `lib/settings.ts`.
+   */
+  cartButton: CartButton;
   /** A product was chosen from the list. */
   onSelect: (productId: string) => void;
   /** Back to the list. Only ever called while `stacked`. */
@@ -201,6 +211,7 @@ export function ProductSheet({
   media,
   state,
   widgetId,
+  cartButton,
   onSelect,
   onBack,
   onClose,
@@ -247,6 +258,9 @@ export function ProductSheet({
           position: "absolute",
           inset: 0,
           background: "rgba(0,0,0,0.45)",
+          // It handles a click, so a phone would otherwise flash its tap
+          // highlight over the whole of it. See the sheet below.
+          WebkitTapHighlightColor: "transparent",
           // Nothing inside it but a colour, so a theme hiding empty elements
           // would take the dim AND the tap-to-close with it.
           ...NOT_EMPTY,
@@ -281,12 +295,19 @@ export function ProductSheet({
           lineHeight: 1.4,
           // The video's own corners are square where the sheet meets them.
           overflow: "hidden",
+          // ⚠️ Every element with a click handler needs this, not only the
+          // buttons. Android Chrome paints its tap highlight over the whole of
+          // the nearest ancestor that handles clicks, and this one handles
+          // them (to stop propagation) — so a tap on the description text
+          // flashed a blue wash across the entire sheet.
+          WebkitTapHighlightColor: "transparent",
         }}
       >
         <SheetBody
           media={media}
           state={shown}
           widgetId={widgetId}
+          cartButton={cartButton}
           onSelect={onSelect}
           onBack={onBack}
           onClose={onClose}
@@ -300,6 +321,7 @@ function SheetBody({
   media,
   state,
   widgetId,
+  cartButton,
   onSelect,
   onBack,
   onClose,
@@ -415,6 +437,7 @@ function SheetBody({
             mediaId={media.id}
             widgetId={widgetId}
             waiting={waiting}
+            cartButton={cartButton}
           />
         ) : (
           <div class="sje-sheet__list" style={SCROLLER}>
@@ -511,6 +534,7 @@ interface DetailProps {
   widgetId?: string;
   /** The store has not answered yet — there are no variants to offer. */
   waiting: boolean;
+  cartButton: CartButton;
 }
 
 /**
@@ -523,7 +547,7 @@ interface DetailProps {
  * with none, and there is no option matrix to keep in sync with what is
  * actually in stock. A product with one variant gets no picker at all.
  */
-function Detail({ product, mediaId, widgetId, waiting }: DetailProps) {
+function Detail({ product, mediaId, widgetId, waiting, cartButton }: DetailProps) {
   const variants = product.variants ?? [];
 
   const [chosenId, setChosenId] = useState<number | null>(null);
@@ -558,10 +582,10 @@ function Detail({ product, mediaId, widgetId, waiting }: DetailProps) {
   // Every photo the store returned. The stored copy keeps only one, which is
   // what a sheet opened before the request lands has to work from — a gallery
   // of one is still a gallery, and it does not jump when the rest arrive.
-  const gallery = product.images?.length
+  const gallery: SJEImage[] = product.images?.length
     ? product.images
     : product.imageUrl
-      ? [product.imageUrl]
+      ? [{ url: product.imageUrl }]
       : [];
 
   // Three different nothings, and the button must not conflate them: still
@@ -689,7 +713,12 @@ function Detail({ product, mediaId, widgetId, waiting }: DetailProps) {
           could not see. It is a footer of the sheet now, always on screen.
 
           The error and the cart link come with it: a message about the button
-          belongs beside the button, not wherever the scroll happens to be. */}
+          belongs beside the button, not wherever the scroll happens to be.
+
+          The whole footer goes when the block hides the button — the toast
+          and the error only ever describe an add, so there is nothing left
+          for it to hold. */}
+      {cartButton.show && (
       <div
         class="sje-sheet__bar"
         style={{
@@ -718,8 +747,11 @@ function Detail({ product, mediaId, widgetId, waiting }: DetailProps) {
           padding: `${sp(1.5)} ${sp(2)}`,
           border: "none",
           borderRadius: sp(1),
-          background: inStock ? INK : "rgba(0,0,0,0.12)",
-          color: inStock ? PAPER : MUTED,
+          // The block's colours, but only while the button can be pressed:
+          // a sold-out button is the same grey on every store, because a
+          // merchant's brand colour on a dead button reads as one that works.
+          background: inStock ? cartButton.background : "rgba(0,0,0,0.12)",
+          color: inStock ? cartButton.color : MUTED,
           fontSize: fs(0.95),
           fontWeight: 700,
           lineHeight: 1.2,
@@ -750,6 +782,7 @@ function Detail({ product, mediaId, widgetId, waiting }: DetailProps) {
       )}
 
       </div>
+      )}
     </div>
   );
 }
@@ -971,23 +1004,49 @@ function VariantChip({ variant, selected, onPick }: VariantChipProps) {
 const GALLERY_STEPS = 20;
 
 /**
- * How many photos are in view at once.
+ * How many photos are in view at once, for a photo whose SHAPE is unknown.
  *
- * One and a half, deliberately: a half-slide of the NEXT photo hanging off
- * the right edge is what tells a shopper there is a right edge to swipe past.
- * A gallery showing exactly one image looks like a product that HAS one
- * image, and the arrows would then be the only clue otherwise.
+ * The normal case sizes each slide from its photo's aspect ratio — see
+ * `slideWidthOf` — so a square photo gets a square slide and two photos sit
+ * one gap apart. This is the fallback for a photo the store did not list
+ * among its media, and one and a half is deliberate: a half-slide of the
+ * NEXT photo hanging off the right edge is what tells a shopper there is a
+ * right edge to swipe past.
  */
 const SLIDES_IN_VIEW = 1.5;
 
-/** Between slides — and subtracted from the slide width, so the sum is exact. */
-const SLIDE_GAP = sp(1);
+/**
+ * Between slides. Half a step — 4px on desktop, 3px on a phone.
+ *
+ * ⚠️ It WAS a full step, and the slides were `(track - gap) / 1.5` wide
+ * whatever their photo's shape, with `object-fit: contain` inside. A square
+ * product shot in a slide two-thirds the width of the track was therefore
+ * mostly grey band on either side — on a phone, a hundred pixels of nothing
+ * between one photo and the next, which read as a gap however small the gap
+ * itself was. Sizing the slide to the photo is what closed it; the smaller
+ * gap is what keeps a strip of white-background shots from reading as one
+ * long photo.
+ */
+const SLIDE_GAP = sp(0.5);
+
+/**
+ * A slide's width: its photo's aspect times the gallery's height, so the
+ * photo fills it edge to edge — or the fixed fallback when the shape is not
+ * known. Capped at the track in `style`, so a panorama is contained rather
+ * than being wider than the thing scrolling it.
+ */
+function slideWidthOf(image: SJEImage): string {
+  if (image.aspect && isFinite(image.aspect) && image.aspect > 0) {
+    return `calc(${sp(GALLERY_STEPS)} * ${image.aspect})`;
+  }
+  return `calc((100% - ${SLIDE_GAP}) / ${SLIDES_IN_VIEW})`;
+}
 
 /** How many dots before they stop being readable and become a counter. */
 const MAX_DOTS = 8;
 
 interface GalleryProps {
-  images: string[];
+  images: SJEImage[];
   /** No photos yet — draw the box, greyed, so nothing moves when they land. */
   waiting: boolean;
   /**
@@ -1011,6 +1070,20 @@ function Gallery({ images, waiting, activeUrl }: GalleryProps) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
 
+  /**
+   * The slide an arrow or a dot last asked for, while the track is still on
+   * its way there — or `null` once it has arrived or the shopper took over.
+   *
+   * ⚠️ The arrows step from THIS, not from `index`. `index` is whatever the
+   * last scroll event measured, and a smooth scroll takes a few hundred
+   * milliseconds to get anywhere: a second tap on the arrow during that time
+   * read the old index and asked for the slide the track was already going
+   * to, so the second tap did nothing. On a phone, where a shopper taps the
+   * small arrow twice as a matter of course, that read as the arrow not
+   * working.
+   */
+  const heading = useRef<number | null>(null);
+
   const many = images.length > 1;
 
   /**
@@ -1026,24 +1099,36 @@ function Gallery({ images, waiting, activeUrl }: GalleryProps) {
     const slide = element?.children[next] as HTMLElement | undefined;
     if (!element || !slide) return;
 
+    heading.current = next;
     const delta = slide.getBoundingClientRect().left - element.getBoundingClientRect().left;
-    element.scrollTo({ left: element.scrollLeft + delta, behavior: "smooth" });
+    const left = element.scrollLeft + delta;
+
+    // Safari before 15.4 ignores `scrollTo` with an options object outright
+    // — not "scrolls without animating", ignores — so an arrow on those
+    // phones did nothing. The property test is the same one the browsers
+    // themselves suggest; where it fails, the jump is instant and correct.
+    if ("scrollBehavior" in document.documentElement.style) {
+      element.scrollTo({ left, behavior: "smooth" });
+    } else {
+      element.scrollLeft = left;
+    }
   };
+
+  /** Where the arrows step from: the slide in flight, else the one settled. */
+  const current = () => heading.current ?? index;
 
   // A variant with its own photo moves the gallery to it. No-ops when the
   // variant's image is not one of the product's — which does happen, since the
   // two come back as separate fields of the same response.
   useEffect(() => {
     if (!activeUrl) return;
-    const target = images.indexOf(activeUrl);
+    const target = images.findIndex((image) => image.url === activeUrl);
     if (target >= 0) show(target);
     // `images` is deliberately absent: it is stable for the life of a detail
     // view, and listing it would re-run this on every parent render.
   }, [activeUrl]);
 
   if (images.length === 0 && !waiting) return null;
-
-  const slideWidth = `calc((100% - ${SLIDE_GAP}) / ${SLIDES_IN_VIEW})`;
 
   return (
     <>
@@ -1060,6 +1145,27 @@ function Gallery({ images, waiting, activeUrl }: GalleryProps) {
           const element = event.currentTarget;
           const base = element.getBoundingClientRect().left;
 
+          // ⚠️ The end of the track is the last slide, full stop — and this
+          // has to be said before any measuring. The last slide's snap point
+          // (its leading edge against the track's) is past the end of the
+          // scrollable range unless it happens to fill the track, so the
+          // browser clamps to the end, where the last slide sits at the
+          // trailing edge with its NEIGHBOUR still showing on the left. The
+          // nearest-leading-edge test below then found that neighbour's edge
+          // a gap-width closer than the last slide's, and lit the second-last
+          // dot while the shopper looked at the last photo. `abs` because a
+          // right-to-left store scrolls into negative numbers.
+          const last = element.children.length - 1;
+          if (
+            last > 0 &&
+            Math.abs(element.scrollLeft) + element.clientWidth >= element.scrollWidth - 1
+          ) {
+            // As far as it goes, whatever was asked for.
+            heading.current = null;
+            setIndex(last);
+            return;
+          }
+
           // Whichever slide's leading edge is nearest the track's. Cheaper
           // ways exist — `scrollLeft / slideWidth` — and every one of them has
           // to know a width this deliberately does not compute.
@@ -1074,7 +1180,16 @@ function Gallery({ images, waiting, activeUrl }: GalleryProps) {
               nearest = position;
             }
           }
+          // Arrived: the next arrow tap steps from what is on screen again.
+          if (heading.current === nearest && best < 1) heading.current = null;
           setIndex(nearest);
+        }}
+        // A finger on the track takes over from whatever an arrow asked for.
+        onTouchStart={() => {
+          heading.current = null;
+        }}
+        onPointerDown={() => {
+          heading.current = null;
         }}
         style={{
           display: "flex",
@@ -1101,12 +1216,16 @@ function Gallery({ images, waiting, activeUrl }: GalleryProps) {
           // Firefox. WebKit's half is the `.sje-scroller` rule in the sheet.
           scrollbarWidth: "none",
           background: "rgba(0,0,0,0.04)",
-          // One photo has nothing to scroll past, so it is centred rather than
-          // parked against the leading edge with a gap where its neighbour
-          // would have been. Safe only because a single slide cannot overflow
-          // — `justify-content` on a scroller that DOES overflow makes the far
-          // end unreachable.
-          justifyContent: many ? "flex-start" : "center",
+          // A strip that fits — one photo, or a few narrow ones now that a
+          // slide is only as wide as its photo — is centred rather than parked
+          // at the leading edge with empty track after it. `safe`, and it is
+          // load-bearing: `justify-content: center` on a scroller that DOES
+          // overflow pushes the overflow off both ends and the first slide
+          // becomes unreachable. `safe` centres only while it fits and falls
+          // back to the start when it does not. A browser too old for `safe`
+          // drops the declaration and gets `flex-start`: left-aligned rather
+          // than half-unreachable.
+          justifyContent: "safe center",
         }}
       >
         {waiting && images.length === 0 ? (
@@ -1114,7 +1233,7 @@ function Gallery({ images, waiting, activeUrl }: GalleryProps) {
             class="sje-sheet__slide-skeleton sje-skeleton"
             style={{
               flex: "0 0 auto",
-              width: slideWidth,
+              width: `calc((100% - ${SLIDE_GAP}) / ${SLIDES_IN_VIEW})`,
               height: "100%",
               background: SKELETON_FILL,
               ...NOT_EMPTY,
@@ -1123,16 +1242,20 @@ function Gallery({ images, waiting, activeUrl }: GalleryProps) {
             {NBSP}
           </div>
         ) : (
-          images.map((url, position) => (
+          images.map((image, position) => (
             <div
               class="sje-sheet__slide"
-              key={url}
+              key={image.url}
               style={{
                 flex: "0 0 auto",
-                // Exactly one and a half in view, gap included: a slide plus a
-                // gap plus half a slide is the track, so a slide is
-                // `(track - gap) / 1.5`.
-                width: slideWidth,
+                // The photo's own shape at the gallery's height, so the photo
+                // fills the slide and the only space between two photos is
+                // the gap. See `slideWidthOf` for the fallback.
+                width: slideWidthOf(image),
+                // A panorama is contained within the track, not wider than it.
+                // Percentage of the track: a flex item's `max-width` resolves
+                // against its container even when its own width is a calc().
+                maxWidth: "100%",
                 height: "100%",
                 scrollSnapAlign: "start",
                 // Nothing may squeeze a slide narrower than that: a flex
@@ -1143,7 +1266,7 @@ function Gallery({ images, waiting, activeUrl }: GalleryProps) {
             >
               <img
                 class="sje-sheet__slide-image"
-                src={url}
+                src={image.url}
                 alt=""
                 // The first is what the shopper is looking at the moment the
                 // sheet opens; the rest are a swipe away.
@@ -1168,11 +1291,15 @@ function Gallery({ images, waiting, activeUrl }: GalleryProps) {
       {/* One photo needs no way to reach a second one. */}
       {many && (
         <>
-          <GalleryArrow side="start" disabled={index === 0} onClick={() => show(index - 1)} />
+          <GalleryArrow
+            side="start"
+            disabled={index === 0}
+            onClick={() => show(Math.max(0, current() - 1))}
+          />
           <GalleryArrow
             side="end"
             disabled={index >= images.length - 1}
-            onClick={() => show(index + 1)}
+            onClick={() => show(Math.min(images.length - 1, current() + 1))}
           />
         </>
       )}
@@ -1184,11 +1311,28 @@ function Gallery({ images, waiting, activeUrl }: GalleryProps) {
 }
 
 /**
- * The arrows over the photos.
+ * The arrows over the photos: a button the size of a thumb, drawn as a
+ * circle the size of a coin.
  *
- * `* 4` — 32px on desktop, 24px on a phone, which is exactly the minimum a
- * pointer target may be. If the mobile spacing token is ever taken below 6px,
- * raise this rather than letting the target follow it down. CLAUDE.md §3.
+ * ⚠️ Two elements, and the split is the point. The CIRCLE is `* 4` — 32px on
+ * desktop, 24px on a phone — because a bigger one sits on top of the photo
+ * it is there to reveal. But 24px is a third of a fingertip, and a tap that
+ * missed it by a few pixels landed on the track and did nothing — which is
+ * how the arrows came to "not work" on phones. So the BUTTON is `* 8`: 64px
+ * on desktop, 48px on a phone, which is the size Android and iOS both ask
+ * for. It is transparent, and the circle sits at its OUTER edge, one step in
+ * from the track's — so the extra reaches inward, over the photo, and the
+ * button stays entirely inside the track.
+ *
+ * ⚠️ Entirely inside, and that is not cosmetic. The first cut centred the
+ * circle and hung the button 8px off the track with a negative inset. The
+ * sheet's body scrolls vertically, and `overflow-y: auto` makes `overflow-x`
+ * `auto` as well — so those 8px were a horizontal scrollbar across the whole
+ * sheet on a desktop. Nothing positioned in here may cross the track's edge.
+ *
+ * The transparent button, not `padding` plus `background-clip: content-box`:
+ * that would keep the shadow on the outer box, and a 48px shadow around a
+ * 24px circle is a very odd-looking button.
  */
 const GALLERY_ARROW = {
   ...TYPE,
@@ -1196,17 +1340,32 @@ const GALLERY_ARROW = {
   top: "50%",
   transform: "translateY(-50%)",
   display: "grid",
-  placeItems: "center",
-  width: sp(4),
-  height: sp(4),
-  padding: 0,
+  alignItems: "center",
+  width: sp(8),
+  height: sp(8),
+  // The circle's distance from the track's edge, as it always was.
+  paddingInline: sp(1),
+  paddingBlock: 0,
+  boxSizing: "border-box",
   border: "none",
-  borderRadius: "50%",
-  background: "rgba(255,255,255,0.92)",
-  boxShadow: "0 1px 4px rgba(0,0,0,0.25)",
+  background: "transparent",
   color: INK,
   transition: "none",
   WebkitTapHighlightColor: "transparent",
+  // The button reaches off the edge of the track by half of itself; nothing
+  // there should stop it being tapped.
+  touchAction: "manipulation",
+} as const;
+
+/** The circle inside the button — the part the shopper sees. */
+const GALLERY_ARROW_FACE = {
+  display: "grid",
+  placeItems: "center",
+  width: sp(4),
+  height: sp(4),
+  borderRadius: "50%",
+  background: "rgba(255,255,255,0.92)",
+  boxShadow: "0 1px 4px rgba(0,0,0,0.25)",
 } as const;
 
 interface GalleryArrowProps {
@@ -1226,15 +1385,21 @@ function GalleryArrow({ side, disabled, onClick }: GalleryArrowProps) {
       aria-label={side === "start" ? "Previous photo" : "Next photo"}
       style={{
         ...GALLERY_ARROW,
-        insetInlineStart: side === "start" ? sp(1) : undefined,
-        insetInlineEnd: side === "end" ? sp(1) : undefined,
+        // Flush with the track's edge, never past it — see `GALLERY_ARROW`.
+        // The circle goes to the button's outer side, so it sits one step in
+        // from the track's edge, as it always did.
+        insetInlineStart: side === "start" ? 0 : undefined,
+        insetInlineEnd: side === "end" ? 0 : undefined,
+        justifyItems: side === "start" ? "start" : "end",
         // Faded rather than removed at the ends: a control that vanishes is a
         // control the shopper has to rediscover.
         opacity: disabled ? 0.35 : 1,
         cursor: disabled ? "default" : "pointer",
       }}
     >
-      {side === "start" ? <ChevronLeft size={sp(2)} /> : <ChevronRight size={sp(2)} />}
+      <span class="sje-sheet__gallery-arrow-face" style={GALLERY_ARROW_FACE}>
+        {side === "start" ? <ChevronLeft size={sp(2)} /> : <ChevronRight size={sp(2)} />}
+      </span>
     </button>
   );
 }
@@ -1249,7 +1414,7 @@ function GalleryDots({
   index,
   onPick,
 }: {
-  images: string[];
+  images: SJEImage[];
   index: number;
   onPick: (position: number) => void;
 }) {
@@ -1267,10 +1432,10 @@ function GalleryDots({
       }}
     >
       {images.length <= MAX_DOTS ? (
-        images.map((url, position) => (
+        images.map((image, position) => (
           <button
             class="sje-sheet__thumb"
-            key={url}
+            key={image.url}
             type="button"
             onClick={() => onPick(position)}
             aria-label={`Photo ${position + 1} of ${images.length}`}

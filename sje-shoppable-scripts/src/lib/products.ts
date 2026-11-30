@@ -24,7 +24,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { activeCurrency, storeRoot } from "./shopify";
 import type { Money } from "./money";
-import type { SJEProduct, SJEVariant } from "./sje";
+import type { SJEImage, SJEProduct, SJEVariant } from "./sje";
 
 /** The fields this reads off the Ajax API's response. It returns far more. */
 interface AjaxProduct {
@@ -42,10 +42,25 @@ interface AjaxProduct {
   featured_image?: string | null;
   /** Every photo, protocol-relative, in the storefront's order. */
   images?: string[];
+  /**
+   * Every media item — photos, videos, models. Read for one thing only: each
+   * photo's `aspect_ratio`, which `images` does not carry, and which is what
+   * lets a gallery slide be exactly as wide as its photo.
+   */
+  media?: AjaxMedia[];
   /** HTML, as the merchant typed it. Never rendered as markup — see `plainText`. */
   description?: string;
   available?: boolean;
   variants?: AjaxVariant[];
+}
+
+/** One entry of `media`. Only what the gallery needs. */
+interface AjaxMedia {
+  media_type?: string;
+  /** Absolute for media, unlike `images`, which are protocol-relative. */
+  src?: string;
+  aspect_ratio?: number;
+  preview_image?: { src?: string; aspect_ratio?: number } | null;
 }
 
 /** One entry of `variants`. Again, a fraction of what comes back. */
@@ -87,6 +102,34 @@ function absolute(url: string | null | undefined): string | undefined {
   return url.startsWith("//") ? `https:${url}` : url;
 }
 
+/**
+ * A URL reduced to what identifies the file: no scheme, no query.
+ *
+ * `images` come back protocol-relative and `media[].src` absolute, and the
+ * `?v=` cache-buster on each is not guaranteed to match. The path is the same
+ * file either way.
+ */
+function fileKey(url: string): string {
+  return url.replace(/^https?:/, "").split("?")[0];
+}
+
+/**
+ * Each photo's width-over-height, keyed by `fileKey`, from the media list.
+ *
+ * A video or a 3D model contributes its poster's ratio under the poster's
+ * URL, which is harmless: only URLs that also appear in `images` are ever
+ * looked up.
+ */
+function aspectsOf(media: AjaxMedia[] | undefined): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const item of media ?? []) {
+    const src = item.src ?? item.preview_image?.src;
+    const ratio = firstNumber(item.aspect_ratio, item.preview_image?.aspect_ratio);
+    if (src && ratio !== undefined && ratio > 0) out.set(fileKey(src), ratio);
+  }
+  return out;
+}
+
 /** The first of `values` that is a usable number. */
 function firstNumber(...values: (number | null | undefined)[]): number | undefined {
   for (const value of values) {
@@ -107,6 +150,7 @@ function merged(stored: SJEProduct, data: AjaxProduct): SJEProduct {
   // worse than showing nothing.
   const wasCents = firstNumber(data.compare_at_price, data.compare_at_price_min);
   const onSale = hasPrice && wasCents !== undefined && wasCents > data.price!;
+  const aspects = aspectsOf(data.media);
 
   return {
     ...stored,
@@ -125,9 +169,10 @@ function merged(stored: SJEProduct, data: AjaxProduct): SJEProduct {
     available: data.available,
     // Absolutised the same way as `imageUrl`, and dropped where a URL is
     // missing rather than left as a hole in the gallery.
-    images: (data.images ?? []).flatMap((url) => {
+    images: (data.images ?? []).flatMap((url): SJEImage[] => {
       const absolute_ = absolute(url);
-      return absolute_ ? [absolute_] : [];
+      if (!absolute_) return [];
+      return [{ url: absolute_, aspect: aspects.get(fileKey(absolute_)) }];
     }),
     description: plainText(data.description),
     // An EMPTY array when the store answered and had nothing to sell, which

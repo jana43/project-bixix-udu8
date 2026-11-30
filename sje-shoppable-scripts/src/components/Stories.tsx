@@ -46,6 +46,7 @@ import { BASE_STORY_UNIT, fs, sp, STORY_UNIT_VAR, useTokenPx } from "../lib/toke
 import { Lightbox } from "./Lightbox";
 import type { PreviewMode, RingStyle, RowAlignment } from "../lib/settings";
 import type { WidgetProps } from "../lib/mount";
+import { cartButtonOf } from "../lib/settings";
 
 /** The space between circles, in standard spacings. */
 const GAP_STEPS = 2;
@@ -328,7 +329,7 @@ function Story({ media, size, ring, paint, frozen, mode, lazy, title, onOpen }: 
         </div>
       </div>
 
-      {title && media.title && (
+      {title && media.title && media.showTitle !== false && (
         <div
           class="sje-story__caption"
           style={{
@@ -481,6 +482,7 @@ export function Stories({ widget, settings }: WidgetProps) {
           index={open}
           live={live}
           products={settings.playerProducts}
+          cartButton={cartButtonOf(settings)}
           widgetId={widget.id}
           onIndex={setOpenAt}
           onClose={() => setOpenAt(null)}
