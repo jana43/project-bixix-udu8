@@ -272,6 +272,13 @@
    it — but do not copy the pattern onto a wrapper where it is not. */
 .sje-widget--banner {
   --sje-banner-unit: var(--sje-standard-font-size, 14px);
+  /* The merchant's two Fixed heights, written inline by the block as
+     `--sje-banner-height-desktop` / `-mobile`; the media query below swaps in
+     the mobile one. Same mechanism as `--sje-across-count`, and for the same
+     reason: two judgements, not one value scaled. Only read when the shape is
+     Fixed height — the block's `height` falls back to the desktop value, so a
+     sheet that never loads costs the mobile height and nothing else. */
+  --sje-banner-height: var(--sje-banner-height-desktop, 60vh);
 }
 
 @supports (width: 1cqi) {
@@ -345,6 +352,11 @@
 
   .sje-widget--banner.sje-widget--pad-none {
     width: 100%;
+  }
+
+  /* The merchant's mobile Fixed height. See the desktop declaration. */
+  .sje-widget--banner {
+    --sje-banner-height: var(--sje-banner-height-mobile, 60vh);
   }
 
   /* The merchant's other answer. See the note beside the desktop

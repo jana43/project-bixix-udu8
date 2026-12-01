@@ -28,6 +28,7 @@
 //      `previewUrlOf` — same shape, different ladder, easy to mix up.
 //   2. WHICH video, and whether it stays. See `rotates` below: shuffle off is
 //      the merchant's first video, always; shuffle on plays through them.
+//      On a phone the list may be a different one — see `bannerMedia`.
 //   3. The badge, placed on the far side of the copy and sized from the frame
 //      the video would occupy rather than from the banner's box. See
 //      `badgeSpot` and `badgeFrame` — both exist because a banner is the one
@@ -42,6 +43,7 @@ import { widgetMedia, posterOf, videoUrlOf } from "../lib/sje";
 import { useVideoImpression } from "../lib/analytics";
 import { observeInView } from "../lib/inView";
 import { useElementSize } from "../lib/useElementSize";
+import { BASE_SPACING, SPACING_VAR, useTokenPx } from "../lib/tokens";
 import { useHold, usePlaybackFrozen } from "../lib/playback";
 import { useLiveProducts } from "../lib/products";
 import { stickyProduct } from "../lib/sticker";
@@ -49,6 +51,7 @@ import { Lightbox } from "./Lightbox";
 import { Sticker } from "./Sticker";
 import type { BannerPosition } from "../lib/settings";
 import type { WidgetProps } from "../lib/mount";
+import type { SJEMedia, SJEWidget } from "../lib/sje";
 import { cartButtonOf } from "../lib/settings";
 
 /**
@@ -98,6 +101,27 @@ function badgeSpot(position: BannerPosition): { x: number; y: number } {
   };
 }
 
+/**
+ * The list this banner plays: the widget's phone list on a phone, when the
+ * merchant chose one in the app, and its ordinary list otherwise.
+ *
+ * "A phone" is the spacing token below its desktop base — the extension's one
+ * breakpoint, read through `useTokenPx` so this never learns the number. Not
+ * `(pointer: coarse)` as well, unlike `Lightbox`'s swipe question: which video
+ * suits the SCREEN is a question of its shape, and a narrow desktop window is
+ * as narrow as a phone.
+ *
+ * The phone list is shuffled under its own key, so its random order is drawn
+ * once per page like the main list's and the two never trample each other's
+ * memo — see `shuffleOrder`. Its `media` is the stored array itself when not
+ * shuffling, so the result is stable from render to render.
+ */
+function bannerMedia(widget: SJEWidget, phone: boolean, shuffle: boolean): SJEMedia[] {
+  const mobile = widget.mobileMedia ?? [];
+  if (!phone || mobile.length === 0) return widgetMedia(widget, shuffle);
+  return widgetMedia({ ...widget, id: `${widget.id}:mobile`, media: mobile }, shuffle);
+}
+
 /** A 9:16 frame's width, given its height. See `badgeFrame`. */
 const FRAME_RATIO = 9 / 16;
 
@@ -110,9 +134,14 @@ const FILL = {
 } as const;
 
 export function Banner({ widget, settings }: WidgetProps) {
-  const media = widgetMedia(widget, settings.shuffle);
-
   const rootRef = useRef<HTMLDivElement>(null);
+
+  // Re-read on resize, so turning a tablet or dragging a window across the
+  // breakpoint swaps the list. The video is keyed by media, so a swap is a
+  // clean new element rather than a stalled one.
+  const phone = useTokenPx(rootRef, SPACING_VAR, BASE_SPACING) < BASE_SPACING;
+  const media = bannerMedia(widget, phone, settings.shuffle);
+
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const [inView, setInView] = useState(false);

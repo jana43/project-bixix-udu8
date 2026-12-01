@@ -157,6 +157,14 @@ export interface SJEWidget {
    */
   media: SJEMedia[];
   /**
+   * Banner only, and optional: what a PHONE plays instead of `media`, in play
+   * order. Absent or empty means phones play `media` like everything else.
+   * Written by `sje-mount` from the block's `mobile_media` (the widget's
+   * `mobileMedia` copy, with switched-off medias already taken out). See
+   * `bannerMedia` in `Banner`.
+   */
+  mobileMedia?: SJEMedia[];
+  /**
    * ⚠️ There is no `shuffle` here any more. It was a property of the WIDGET,
    * saved in the app; it is now a property of the BLOCK, set in the theme
    * customizer — `SJESettings.shuffle`. The metafield of a widget saved before

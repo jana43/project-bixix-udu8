@@ -89,7 +89,10 @@ are no Liquid-only layouts left, which is why `snippets/sje-widget.liquid` is go
   `$app:shoppable_videos.storefront`** — written by the app's Settings screen
   (`storefrontSettingsMetafield.ts` in the admin panel; the field names are paired by hand).
   `sje-mount` turns its three fields into:
-  - `reloadOnAddToCart` → `SJE.cart.reload`. `lib/cart.ts` reloads after a successful add,
+  - `reloadOnAddToCart` → `SJE.cart.reload`. **ON by default**: `sje_reload` starts `true`
+    and only an explicit stored `false` turns it off, so a shop that never opened Settings
+    reloads. The admin's `parseStorefrontSettings` applies the same default — keep the two in
+    step. `lib/cart.ts` reloads after a successful add,
     but only once the attribution write and the merchant's script have settled (the script
     is capped at 3 s). Reloading straight away would cancel the `cart/update.js` request
     and lose the revenue credit on every add.
@@ -118,7 +121,7 @@ are no Liquid-only layouts left, which is why `snippets/sje-widget.liquid` is go
   under `blocks/` and `snippets/` counted together, comments included (they are stripped at
   render time, not at upload). Going over fails the deploy outright. Assets are NOT counted.
   Check before adding a large snippet: `wc -c blocks/*.liquid snippets/*.liquid`.
-  Currently **~56 KB of 100**.
+  Currently **~76 KB of 100**.
 - ⚠️ **The `.liquid` files carry NO comments, and that is deliberate — do not add any.**
   They were heavily commented and it put the extension over the cap: comments are stripped
   at render time, not at upload, so every word counted. They were removed wholesale, which
@@ -449,7 +452,8 @@ that is a change of MEANING and needs new setting ids — see the warning below.
 | `heading_scale` (all but the bubble) | 100–400, step 25 | 175 | ×1.75 the standard font size |
 | `arrow_scale` (carousel, stacked) | 200–1000, step 50 | 500 | ×5 the standard spacing = 40px |
 | `card_radius` (all but the story bar) | 0–400, step 25 | 100 | ×1 the standard spacing = 8px |
-| `banner_height` (banner) | 25–100, step 5 | 60 | **`vh`, not a token** — already relative, and only read when `banner_ratio` is `fixed` |
+| `banner_height` (banner) | 25–100, step 5 | 60 | **`vh`, not a token** — already relative, and only read when `banner_ratio` is `fixed`. The DESKTOP height since `banner_height_mobile` exists; the id kept its meaning (vh), only its reach narrowed |
+| `banner_height_mobile` (banner) | 25–100, step 5 | 60 | The same, on a phone. The block writes both as `--sje-banner-height-desktop` / `-mobile` and `sje-widget.css` picks inside the one media query — the `--sje-across-count` mechanism. The block's `height` falls back to the desktop value |
 | `heading_scale` (banner) | 100–600, step 25 | 300 | ×3 the **banner unit**, not the standard font size — see `--sje-banner-unit` |
 | `bubble_scale` (bubble) | 600–2400, step 100 | 1200 | ×12 the standard spacing = 96px wide |
 | `bubble_offset` (bubble) | 0–800, step 50 | 200 | ×2 the standard spacing = 16px from each edge |
@@ -511,6 +515,15 @@ Worth knowing before editing it, because each looks like a mistake otherwise:
 - **It answers `shuffle` by ROTATING.** Off, the merchant's first video loops forever. On,
   each video ends and hands over to the next in the shuffled order. Every other layout uses
   shuffle only to reorder a row.
+- **It can play a different list on a phone.** The app lets a banner widget store an
+  optional `mobileMediaIds` + `mobileMedia` copy beside `mediaIds` + `media` (empty = phones
+  play the main list). `SJE_Banner` filters `mobileMedia` like `media` into `sje_live_m` —
+  reset to `nil` first, because a block's variables can outlive it on the page — and passes
+  it to `sje-mount` as `mobile_media`, which writes `SJE.widgets[id].mobileMedia` only when
+  non-empty. `bannerMedia()` in `Banner.tsx` picks the list from the spacing token
+  (`useTokenPx` below `BASE_SPACING`), so the breakpoint stays in the stylesheet; the phone
+  list is shuffled under the key `<id>:mobile` so its memo never collides with the main
+  list's. The "no videos" notice still looks only at the main list.
 
 ## 6. Liquid & accessibility conventions
 

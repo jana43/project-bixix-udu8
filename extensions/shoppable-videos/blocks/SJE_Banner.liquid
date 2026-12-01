@@ -3,6 +3,7 @@
 {%- if sje_widget == blank -%}{%- assign sje_widget = app.metafields.shoppable_videos[sje_key].value -%}{%- endif -%}
 {%- assign sje_plan = app.metafields.shoppable_videos_plan.entitlements.value -%}
 {%- assign sje_live = sje_widget.media | reject: 'deactivated', true | reject: 'enabled', false -%}
+{%- assign sje_live_m = nil -%}{%- if sje_widget.mobileMedia.size > 0 -%}{%- assign sje_live_m = sje_widget.mobileMedia | reject: 'deactivated', true | reject: 'enabled', false -%}{%- endif -%}
 {%- assign sje_locked = true -%}{%- if sje_plan.layouts contains 'banner' -%}{%- assign sje_locked = false -%}{%- endif -%}
 {%- assign sje_sp = 'var(--sje-standard-spacing, 8px)' -%}
 {%- if block.settings.widget_id == blank -%}
@@ -21,7 +22,8 @@
   {%- assign sje_height = block.settings.banner_height | default: 60 -%}
   {%- assign sje_ratio = block.settings.banner_ratio | default: '16/9' -%}
   {%- if sje_ratio == 'fixed' -%}
-    {%- capture sje_box -%}height:{{ sje_height }}vh;{%- endcapture -%}
+    {%- assign sje_height_m = block.settings.banner_height_mobile | default: 60 -%}
+    {%- capture sje_box -%}--sje-banner-height-desktop:{{ sje_height }}vh;--sje-banner-height-mobile:{{ sje_height_m }}vh;height:var(--sje-banner-height, {{ sje_height }}vh);{%- endcapture -%}
   {%- else -%}
     {%- capture sje_box -%}aspect-ratio:{{ sje_ratio }};{%- endcapture -%}
   {%- endif -%}
@@ -63,6 +65,7 @@
     {% render 'sje-mount',
       layout: 'banner',
       media: sje_live,
+      mobile_media: sje_live_m,
       script: 'sje-banner.js',
       widget_id: block.settings.widget_id,
       widget: sje_widget,
@@ -140,7 +143,7 @@
       "type": "select",
       "id": "banner_ratio",
       "label": "Shape",
-      "info": "The banner's height comes from its width and this shape, so it stays the same proportion on every screen. Choose Fixed height to set a share of the screen instead.",
+      "info": "The banner's height comes from its width and this shape, so it stays the same proportion on every screen. Choose Fixed height to set a share of the screen instead, separately for desktop and mobile.",
       "options": [
         { "value": "21/9", "label": "Ultra-wide (21:9)" },
         { "value": "16/9", "label": "Widescreen (16:9)" },
@@ -155,8 +158,19 @@
     {
       "type": "range",
       "id": "banner_height",
-      "label": "Fixed height",
+      "label": "Fixed height on desktop",
       "info": "Ignored unless Shape is set to Fixed height. A share of the screen's height.",
+      "min": 25,
+      "max": 100,
+      "step": 5,
+      "unit": "vh",
+      "default": 60
+    },
+    {
+      "type": "range",
+      "id": "banner_height_mobile",
+      "label": "Fixed height on mobile",
+      "info": "Ignored unless Shape is set to Fixed height. A share of the phone screen's height.",
       "min": 25,
       "max": 100,
       "step": 5,

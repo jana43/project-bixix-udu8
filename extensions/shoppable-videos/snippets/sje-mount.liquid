@@ -4,8 +4,8 @@
 {%- assign sje_wm = true -%}
 {%- if sje_pl.removeWatermark == true and shop.metafields['$app:shoppable_videos'].branding.value.hideWatermark == true -%}{%- assign sje_wm = false -%}{%- endif -%}
 {%- assign sje_sf = shop.metafields['$app:shoppable_videos'].storefront.value -%}
-{%- assign sje_reload = false -%}
-{%- if sje_sf.reloadOnAddToCart == true -%}{%- assign sje_reload = true -%}{%- endif -%}
+{%- assign sje_reload = true -%}
+{%- if sje_sf.reloadOnAddToCart == false -%}{%- assign sje_reload = false -%}{%- endif -%}
 <div
   id="sje-{{ layout }}-{{ widget_id }}"
   class="sje-mount sje-mount--{{ layout }}"
@@ -153,7 +153,7 @@
   `data-sje-version` on every deploy; keep `data-sje-ingest` in step with
   `SJE.ingest.host` below.
 {%- endcomment -%}
-<noscript class="sje-version" data-sje-version="2026-11-25.3-show-title" data-sje-ingest="https://shoppable-videos-analytics.analytics-backend-worker.workers.dev"></noscript>
+<noscript class="sje-version" data-sje-version="2026-12-01.2-reload-default" data-sje-ingest="https://shoppable-videos-analytics.analytics-backend-worker.workers.dev"></noscript>
 <script>
   (function () {
     var SJE = (window.SJE = window.SJE || {});
@@ -183,7 +183,8 @@
       layout: {{ widget.layout | json }},
       enabled: {{ widget.enabled | json }},
       updatedAt: {{ widget.updatedAt | json }},
-      media: {% if sje_media.size > 0 %}{{ sje_media | json }}{% else %}[]{% endif %}
+      media: {% if sje_media.size > 0 %}{{ sje_media | json }}{% else %}[]{% endif %}{% if mobile_media.size > 0 %},
+      mobileMedia: {{ mobile_media | json }}{% endif %}
     };
     {%- if sje_media.size == 0 -%}
       {%- for sje_media_id in widget.mediaIds -%}
