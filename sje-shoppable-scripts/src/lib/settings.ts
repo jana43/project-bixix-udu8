@@ -203,6 +203,16 @@ export interface SJESettings {
   addToCartColor: string;
   /** The Add to cart button's fill. */
   addToCartBackground: string;
+  /**
+   * Whether the product sheet shows a Buy now button under Add to cart. Every
+   * block offers it, OFF by default — it takes the shopper out of the video
+   * and into checkout with just this product, which is the merchant's call.
+   */
+  showBuyNow: boolean;
+  /** The Buy now button's text, icon and border colour. */
+  buyNowColor: string;
+  /** The Buy now button's fill. */
+  buyNowBackground: string;
 
   // ── Grid only ──
 
@@ -463,6 +473,10 @@ export const DEFAULT_SETTINGS: SJESettings = {
   // before these settings existed draws exactly the button it always did.
   addToCartColor: "#ffffff",
   addToCartBackground: "#111111",
+  // An outlined secondary button, so it never reads as a second Add to cart.
+  showBuyNow: false,
+  buyNowColor: "#111111",
+  buyNowBackground: "#ffffff",
   columns: 4,
   columnsMobile: 2,
   videosShown: 8,
@@ -723,6 +737,9 @@ export function readSettings(node: HTMLElement): SJESettings {
     showAddToCart: asFlag(parsed.show_add_to_cart, DEFAULT_SETTINGS.showAddToCart),
     addToCartColor: asColour(parsed.atc_text_color, DEFAULT_SETTINGS.addToCartColor),
     addToCartBackground: asColour(parsed.atc_background, DEFAULT_SETTINGS.addToCartBackground),
+    showBuyNow: asFlag(parsed.show_buy_now, DEFAULT_SETTINGS.showBuyNow),
+    buyNowColor: asColour(parsed.buy_now_text_color, DEFAULT_SETTINGS.buyNowColor),
+    buyNowBackground: asColour(parsed.buy_now_background, DEFAULT_SETTINGS.buyNowBackground),
     columns: asCount(parsed.columns, DEFAULT_SETTINGS.columns, MIN_COLUMNS, MAX_COLUMNS),
     columnsMobile: asCount(
       parsed.columns_mobile,
@@ -784,21 +801,38 @@ export function readSettings(node: HTMLElement): SJESettings {
   };
 }
 
-/** The product sheet's Add to cart button, as one placement configured it. */
-export interface CartButton {
+/** One of the sheet's buttons, as one placement configured it. */
+export interface SheetButton {
   show: boolean;
   color: string;
   background: string;
 }
 
 /**
- * The three button settings as the one prop the Lightbox threads down to the
- * sheet, so each layout passes a single value rather than three.
+ * The product sheet's Add to cart button, as one placement configured it —
+ * and the Buy now button riding along with it.
+ *
+ * Buy now is nested here rather than given a prop of its own so that the seven
+ * layouts, which already hand `cartButtonOf(settings)` to the Lightbox, needed
+ * no change at all to carry it.
+ */
+export interface CartButton extends SheetButton {
+  buyNow: SheetButton;
+}
+
+/**
+ * The button settings as the one prop the Lightbox threads down to the sheet,
+ * so each layout passes a single value rather than six.
  */
 export function cartButtonOf(settings: SJESettings): CartButton {
   return {
     show: settings.showAddToCart,
     color: settings.addToCartColor,
     background: settings.addToCartBackground,
+    buyNow: {
+      show: settings.showBuyNow,
+      color: settings.buyNowColor,
+      background: settings.buyNowBackground,
+    },
   };
 }

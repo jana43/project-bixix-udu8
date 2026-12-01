@@ -39,7 +39,7 @@
 // `sje-widget.css`, for the one reason a class is ever used here: a `style`
 // attribute cannot carry a keyframe.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { addToCart } from "../lib/cart";
+import { addToCart, buyNow } from "../lib/cart";
 import { formatPrice, percentOff } from "../lib/money";
 import { useLiveProducts } from "../lib/products";
 import { productUrl } from "../lib/shopify";
@@ -625,6 +625,38 @@ function Detail({ product, mediaId, widgetId, waiting, cartButton }: DetailProps
     else setError(result.message);
   };
 
+  /**
+   * Buy now is on its way to checkout.
+   *
+   * Only ever goes back to `false` one way: the shopper pressing Back into a
+   * page the browser kept whole (the back/forward cache). That page is restored
+   * exactly as it was left — "Redirecting…" and all — so `pageshow` with
+   * `persisted` is what puts the button back to something pressable.
+   */
+  const [leaving, setLeaving] = useState(false);
+
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) setLeaving(false);
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
+
+  const goToCheckout = () => {
+    if (!variant || leaving || adding) return;
+    setLeaving(true);
+    setError(null);
+    buyNow(variant.id, 1, {
+      mediaId,
+      widgetId,
+      productId: product.id,
+      value: Number(priced?.price?.amount ?? 0),
+    });
+  };
+
+  const showFooter = cartButton.show || cartButton.buyNow.show;
+
   return (
     // A column, not a block: the scroller takes what is left and the footer
     // below it stays put.
@@ -715,10 +747,10 @@ function Detail({ product, mediaId, widgetId, waiting, cartButton }: DetailProps
           The error and the cart link come with it: a message about the button
           belongs beside the button, not wherever the scroll happens to be.
 
-          The whole footer goes when the block hides the button — the toast
+          The whole footer goes when the block hides BOTH buttons — the toast
           and the error only ever describe an add, so there is nothing left
           for it to hold. */}
-      {cartButton.show && (
+      {showFooter && (
       <div
         class="sje-sheet__bar"
         style={{
@@ -732,6 +764,7 @@ function Detail({ product, mediaId, widgetId, waiting, cartButton }: DetailProps
         }}
       >
         {added && <Toast key={confirmed} />}
+      {cartButton.show && (
       <button
         class="sje-sheet__add"
         type="button"
@@ -763,6 +796,42 @@ function Detail({ product, mediaId, widgetId, waiting, cartButton }: DetailProps
         {added ? <Check size={sp(2.25)} /> : <ShoppingBag size={sp(2.25)} />}
         {buttonLabel({ waiting, known, inStock, adding, added })}
       </button>
+      )}
+
+      {/* Under Add to cart, not beside it: the sheet is a phone's width at
+          most, and two buttons side by side halve both labels. Outlined in
+          its own text colour so that, on the default white fill, it reads as
+          the secondary action it is. Sold out greys it exactly as it greys
+          Add to cart. */}
+      {cartButton.buyNow.show && (
+      <button
+        class="sje-sheet__buy-now"
+        type="button"
+        onClick={goToCheckout}
+        disabled={!inStock || leaving || adding}
+        style={{
+          ...TYPE,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: "100%",
+          marginBlockStart: cartButton.show ? sp(1) : 0,
+          padding: `${sp(1.5)} ${sp(2)}`,
+          border: `1px solid ${inStock ? cartButton.buyNow.color : "transparent"}`,
+          borderRadius: sp(1),
+          background: inStock ? cartButton.buyNow.background : "rgba(0,0,0,0.12)",
+          color: inStock ? cartButton.buyNow.color : MUTED,
+          fontSize: fs(0.95),
+          fontWeight: 700,
+          lineHeight: 1.2,
+          cursor: inStock && !leaving ? "pointer" : "default",
+          transition: "none",
+          WebkitTapHighlightColor: "transparent",
+        }}
+      >
+        {buyNowLabel({ waiting, known, inStock, leaving })}
+      </button>
+      )}
 
       {error && (
         // `role="alert"` so a screen reader is told without having to be
@@ -948,6 +1017,20 @@ function buttonLabel(state: {
   if (state.adding) return "Adding…";
   if (state.added) return "Added to cart";
   return "Add to cart";
+}
+
+/** What the Buy now button says — the same early states as `buttonLabel`. */
+function buyNowLabel(state: {
+  waiting: boolean;
+  known: boolean;
+  inStock: boolean;
+  leaving: boolean;
+}): string {
+  if (state.waiting) return "Loading…";
+  if (!state.known) return "Unavailable";
+  if (!state.inStock) return "Sold out";
+  if (state.leaving) return "Redirecting…";
+  return "Buy now";
 }
 
 interface VariantChipProps {

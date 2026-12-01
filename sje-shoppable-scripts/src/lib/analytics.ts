@@ -117,6 +117,14 @@ interface ProductBuffer {
    * taps and no way to tell which product earned them.
    */
   t: number;
+  /**
+   * Buy now clicks — the shopper skipped the cart and went to checkout with
+   * just this product. Its own counter, NOT folded into `a`: Add to carts keeps
+   * meaning exactly what it always did.
+   */
+  b: number;
+  /** Money those Buy now clicks took to checkout. */
+  bv: number;
 }
 
 interface VideoBuffer {
@@ -323,7 +331,13 @@ function targets(
 
 /** One product's counters inside a video buffer, created on first touch. */
 function productOf(video: VideoBuffer, productId: string): ProductBuffer {
-  return (video.p[productId] ??= { a: 0, s: 0, t: 0 });
+  const product = (video.p[productId] ??= { a: 0, s: 0, t: 0, b: 0, bv: 0 });
+  // ⚠️ A buffer restored from `sessionStorage` by a bundle older than the Buy
+  // now fields has products without them, and `undefined + 1` is NaN — which
+  // the worker would reject, taking the whole beacon with it.
+  product.b ??= 0;
+  product.bv ??= 0;
+  return product;
 }
 
 /**
@@ -618,6 +632,31 @@ export function trackAddToCart(
       const product = productOf(video, key);
       product.a += 1;
       product.s += amount;
+    }
+  });
+}
+
+/**
+ * A shopper pressed Buy now on a tagged product inside a video.
+ *
+ * Counted on its own, never as an add-to-cart as well — see `ProductBuffer.b`.
+ * The beacon carrying it goes out on `pagehide`, which the redirect to checkout
+ * fires, so nothing has to be flushed by hand first.
+ */
+export function trackBuyNow(
+  mediaId: string,
+  productId: string,
+  value: number,
+  widgetId?: string,
+): void {
+  const key = numericProductId(productId);
+  const amount = Number.isFinite(value) && value > 0 ? value : 0;
+
+  track((current) => {
+    for (const video of targets(current, mediaId, widgetId)) {
+      const product = productOf(video, key);
+      product.b += 1;
+      product.bv += amount;
     }
   });
 }

@@ -111,6 +111,16 @@ are no Liquid-only layouts left, which is why `snippets/sje-widget.liquid` is go
   passes to `Lightbox` → `ProductSheet` → `Detail`. With the button hidden, the sheet's
   whole footer goes (toast and error included). The colours apply only while the button can
   be pressed; a sold-out button stays grey.
+- **Buy now is per BLOCK too, OFF by default**, under its own "Buy now button" header right
+  after the Add to cart ones: `show_buy_now`, `buy_now_text_color`, `buy_now_background`. It
+  rides inside the same prop as `cartButton.buyNow`, so no layout needed a change. The footer
+  shows when EITHER button is on. Buy now does NOT add to the cart: `buyNow()` in
+  `lib/cart.ts` goes to a cart permalink (`/cart/<variant>:1`), so checkout holds only that
+  product. The two `_sje_*` attribution attributes ride on the permalink as
+  `attributes[...]`, so the admin's order webhook credits it like any other order. It fires
+  `sje:buy-now`, not `sje:cart:added`, and never runs the merchant's cart script or the
+  reload. Analytics count it as its own `b`/`bv` per-product counters, never as an
+  add-to-cart; the beacon goes out on the `pagehide` the redirect fires.
 - [snippets/sje-mount.liquid](extensions/shoppable-videos/snippets/sje-mount.liquid) is the
   mount point, the widget data, and the lazy loader — the loading rules live there **once**,
   keyed by layout, so a page with three carousels fetches one script.

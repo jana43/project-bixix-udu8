@@ -13,7 +13,7 @@
 // ⚠️ Prices and ids here are the storefront's own: `id` is the numeric VARIANT
 // id, not the product id, and not a GID. A product id sent to this endpoint is
 // simply "not found".
-import { numericProductId, trackAddToCart } from "./analytics";
+import { numericProductId, trackAddToCart, trackBuyNow } from "./analytics";
 import { storeRoot } from "./shopify";
 import { sje } from "./sje";
 
@@ -326,4 +326,61 @@ export async function addToCart(
     // Offline, or the request was blocked.
     return { ok: false, message: GENERIC_FAILURE };
   }
+}
+
+/**
+ * The checkout URL for ONE variant, carrying the video's credit with it.
+ *
+ * A cart permalink — `/cart/<variant>:<qty>` — which Shopify turns into a
+ * checkout holding exactly that line and nothing else from the shopper's cart.
+ * That is the whole point of Buy now: the shopper asked for this product, not
+ * for whatever they had collected earlier.
+ *
+ * ⚠️ The attributes travel on the URL as `attributes[<key>]=<value>`, the
+ * permalink's own syntax for cart attributes. They are the SAME two keys
+ * `attribute()` writes for an add-to-cart, so the admin's `orders/create`
+ * handler credits a Buy now order exactly as it credits any other — nothing
+ * there needs to know which button started it.
+ */
+export function buyNowUrl(variantId: number, quantity: number, source?: AddSource): string {
+  const url = `${storeRoot()}cart/${variantId}:${quantity}`;
+  if (!source) return url;
+
+  const value = credit(source.mediaId, source.widgetId);
+  const params = new URLSearchParams();
+  params.set(`attributes[${ATTRIBUTION_ATTRIBUTE}]`, value);
+  params.set(
+    `attributes[${PRODUCT_ATTRIBUTE_PREFIX}${numericProductId(source.productId)}]`,
+    value,
+  );
+  return `${url}?${params.toString()}`;
+}
+
+/**
+ * Send the shopper straight to checkout with one variant.
+ *
+ * Not an add-to-cart, and deliberately does none of what one does: no
+ * `cart/add.js`, no `sje:cart:added`, no merchant cart script, no reload. It
+ * fires `sje:buy-now` instead, with the same `detail` shape (and `item: null`,
+ * since no cart line was made), for merchants who want it in a pixel.
+ *
+ * Analytics are recorded BEFORE leaving; the buffer is sent on `pagehide`,
+ * which this navigation fires.
+ */
+export function buyNow(variantId: number, quantity = 1, source?: AddSource): void {
+  if (source) {
+    trackBuyNow(source.mediaId, source.productId, source.value * quantity, source.widgetId);
+  }
+
+  const detail: CartAddDetail = {
+    variantId,
+    quantity,
+    productId: source ? numericProductId(source.productId) : undefined,
+    mediaId: source?.mediaId,
+    widgetId: source?.widgetId,
+    item: null,
+  };
+  document.dispatchEvent(new CustomEvent("sje:buy-now", { bubbles: true, detail }));
+
+  window.location.assign(buyNowUrl(variantId, quantity, source));
 }
