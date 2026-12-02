@@ -18,6 +18,12 @@ scopes = "read_files,read_orders,read_products,read_themes,write_files"
 optional_scopes = [ ]
 use_legacy_install_flow = false
 
+# Same storefront hosts as shopify.app.toml — the dev build loads the same
+# extension, so it talks to the same analytics worker and links to the same site.
+[network_access]
+allowed_navigation_hosts = [ "glimz.sjecom.com" ]
+allowed_sources = [ "https://shoppable-videos-analytics.analytics-backend-worker.workers.dev" ]
+
 [auth]
 redirect_urls = [
   "https://localhost:3000/shoppable_videos-dev/api/auth/callback"

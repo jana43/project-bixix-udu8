@@ -15,6 +15,18 @@ scopes = "read_files,read_orders,read_products,read_themes,write_files"
 optional_scopes = [ ]
 use_legacy_install_flow = false
 
+# Every external host the STOREFRONT touches — required for apps with a theme
+# app extension from 2026-12-08. Shopify-served files (extension assets, videos
+# in Shopify Files on cdn.shopify.com) and the store's own /cart and /products
+# endpoints are not listed. Keep in step with `SJE.ingest.host` in
+# extensions/shoppable-videos/snippets/sje-mount.liquid and `WATERMARK_URL` in
+# sje-shoppable-scripts/src/lib/watermark.ts.
+[network_access]
+# The "Powered by Glimz" watermark link.
+allowed_navigation_hosts = [ "glimz.sjecom.com" ]
+# The analytics beacons (sendBeacon / fetch in src/lib/analytics.ts).
+allowed_sources = [ "https://shoppable-videos-analytics.analytics-backend-worker.workers.dev" ]
+
 [auth]
 redirect_urls = [
   "https://glimz.sjecom.com/shoppable_videos/api/auth/callback"
